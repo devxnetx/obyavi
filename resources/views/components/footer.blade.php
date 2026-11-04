@@ -1,19 +1,14 @@
 <footer class="mt-auto">
     <div class="mx-auto max-w-7xl px-4 py-12">
         <div class="flex flex-col items-center text-center">
-            <a href="{{ route('home') }}" class="inline-block">
-                <span class="text-lg font-medium tracking-tight">obyavi</span>
-                <span class="mt-1 block text-xs text-muted">Обяви в България</span>
-            </a>
-
-            <p class="mt-4 max-w-xl text-sm leading-relaxed text-muted">
-                Място за обяви в България. Всяка категория носи своите характеристики, за да може една обява за апартамент и една за телефон да не се мерят с едни и същи полета.
-            </p>
+            <a href="{{ route('home') }}" class="text-lg font-medium tracking-tight">obyavi</a>
 
             <nav class="mt-6 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm text-muted">
                 <a href="{{ route('pages.about') }}" class="transition hover:text-paper">За нас</a>
                 <a href="{{ route('pages.contact') }}" class="transition hover:text-paper">Контакти</a>
                 <a href="{{ route('search') }}" class="transition hover:text-paper">Търсене</a>
+                <a href="{{ route('cities.index') }}" class="transition hover:text-paper">Градове</a>
+                <a href="{{ route('categories.index') }}" class="transition hover:text-paper">Категории</a>
                 <a href="{{ route('pages.sitemap') }}" class="transition hover:text-paper">Карта на сайта</a>
                 <a href="{{ route('ads.create') }}" class="transition hover:text-paper">Публикувай обява</a>
                 @guest

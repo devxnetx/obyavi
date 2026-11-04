@@ -32,17 +32,23 @@ class CatalogSeeder extends Seeder
     {
         $data = new CatalogData;
 
-        foreach ($data->categories() as $category) {
-            $this->syncCategory($category, null);
+        foreach ($data->categories() as $index => $category) {
+            $this->syncCategory($category, null, ($index + 1) * 10);
         }
     }
 
-    private function syncCategory(array $node, ?Category $parent): void
+    private function syncCategory(array $node, ?Category $parent, int $sort): void
     {
         $category = Category::query()->where('slug', $node['slug'])->first();
 
         if (! $category) {
-            throw new RuntimeException('Missing category '.$node['slug']);
+            $category = Category::query()->create([
+                'parent_id' => $parent?->id,
+                'name' => $node['name'],
+                'slug' => $node['slug'],
+                'icon' => $node['icon'],
+                'sort' => $this->freeSort($parent, $sort),
+            ]);
         }
 
         if ($parent) {
@@ -59,9 +65,32 @@ class CatalogSeeder extends Seeder
             $this->createAttribute($category, $definition);
         }
 
-        foreach ($node['children'] ?? [] as $child) {
-            $this->syncCategory($child, $category);
+        foreach ($node['children'] ?? [] as $index => $child) {
+            $this->syncCategory($child, $category, ($index + 1) * 10);
         }
+    }
+
+    private function freeSort(?Category $parent, int $sort): int
+    {
+        $taken = Category::query()
+            ->where('parent_id', $parent?->id)
+            ->where('sort', $sort)
+            ->exists();
+
+        if (! $taken) {
+            return $sort;
+        }
+
+        if ($parent === null) {
+            $after = Category::query()->where('slug', 'elektronika')->value('sort');
+            $next = Category::query()->whereNull('parent_id')->where('sort', '>', $after)->orderBy('sort')->value('sort');
+
+            if ($after && $next && $next - $after > 1) {
+                return intdiv((int) $after + (int) $next, 2);
+            }
+        }
+
+        return (int) Category::query()->where('parent_id', $parent?->id)->max('sort') + 10;
     }
 
     private function createCategory(array $node, ?Category $parent, int $sort): void

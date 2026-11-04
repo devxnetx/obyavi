@@ -12,25 +12,45 @@ use Throwable;
 
 class SocialAuthController extends Controller
 {
-    public function redirect(): RedirectResponse
-    {
-        return Socialite::driver('google')->redirect();
-    }
+    private array $providers = ['google', 'facebook', 'apple'];
 
-    public function callback(): RedirectResponse
+    public function redirect(string $provider): RedirectResponse
     {
-        try {
-            $socialUser = Socialite::driver('google')->user();
-        } catch (Throwable) {
-            return redirect()->route('login')->with('error', 'Google не върна профил. Добавете адреса за връщане в Google Cloud и опитайте отново.');
+        abort_unless(in_array($provider, $this->providers, true), 404);
+
+        if (! $this->configured($provider)) {
+            return $this->backToAuth($this->label($provider).' още няма клиентски ключове. Добавете ги в .env и регистрирайте адреса за връщане.');
         }
 
-        if (! $socialUser->getEmail()) {
-            return redirect()->route('login')->with('error', 'Google акаунтът няма имейл.');
+        try {
+            return Socialite::driver($provider)->redirect();
+        } catch (Throwable) {
+            return $this->backToAuth($this->label($provider).' не може да започне вход. Проверете ключовете и адреса за връщане.');
+        }
+    }
+
+    public function callback(string $provider): RedirectResponse
+    {
+        abort_unless(in_array($provider, $this->providers, true), 404);
+
+        if (! $this->configured($provider)) {
+            return $this->backToAuth($this->label($provider).' още няма клиентски ключове. Добавете ги в .env и регистрирайте адреса за връщане.');
+        }
+
+        try {
+            $driver = Socialite::driver($provider);
+
+            if ($provider === 'apple') {
+                $driver = $driver->stateless();
+            }
+
+            $socialUser = $driver->user();
+        } catch (Throwable) {
+            return $this->backToAuth($this->label($provider).' не върна профил. Проверете адреса за връщане и опитайте отново.');
         }
 
         $account = SocialAccount::query()
-            ->where('provider', 'google')
+            ->where('provider', $provider)
             ->where('provider_id', $socialUser->getId())
             ->first();
 
@@ -46,6 +66,10 @@ class SocialAuthController extends Controller
             return redirect()->intended(route('home'));
         }
 
+        if (! $socialUser->getEmail()) {
+            return $this->backToAuth($this->label($provider).' акаунтът няма имейл.');
+        }
+
         $user = User::query()->where('email', $socialUser->getEmail())->first();
 
         if (! $user) {
@@ -58,7 +82,7 @@ class SocialAuthController extends Controller
         }
 
         $user->socialAccounts()->create([
-            'provider' => 'google',
+            'provider' => $provider,
             'provider_id' => $socialUser->getId(),
             'avatar' => $socialUser->getAvatar(),
             'token' => $socialUser->token,
@@ -78,6 +102,42 @@ class SocialAuthController extends Controller
         request()->session()->regenerateToken();
 
         return redirect()->route('home');
+    }
+
+    private function configured(string $provider): bool
+    {
+        $config = config('services.'.$provider);
+
+        if (! filled($config['client_id'] ?? null)) {
+            return false;
+        }
+
+        if (filled($config['client_secret'] ?? null)) {
+            return true;
+        }
+
+        return $provider === 'apple'
+            && filled($config['team_id'] ?? null)
+            && filled($config['key_id'] ?? null)
+            && filled($config['private_key'] ?? null);
+    }
+
+    private function label(string $provider): string
+    {
+        return match ($provider) {
+            'facebook' => 'Facebook',
+            'apple' => 'Apple',
+            default => 'Google',
+        };
+    }
+
+    private function backToAuth(string $message): RedirectResponse
+    {
+        $previous = url()->previous();
+        $allowed = [route('login'), route('register')];
+        $target = in_array($previous, $allowed, true) ? $previous : route('login');
+
+        return redirect()->to($target)->with('error', $message);
     }
 
     private function syncAvatar(User $user, ?string $avatar): void

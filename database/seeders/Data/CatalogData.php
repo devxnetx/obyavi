@@ -138,6 +138,75 @@ class CatalogData
                     $this->select('size', 'Диагонал', ['8"', '10"', '11"', '12"'], 50, true),
                 ]),
             ]),
+            $this->category('kompyutri-i-periferiya', 'Компютри и периферия', 'chip', [
+                $this->condition(['Нов', 'Употребяван', 'За ремонт']),
+            ], [
+                $this->category('nastolni-kompyutri', 'Настолни компютри', 'chip', [
+                    $this->select('brand', 'Марка', ['Apple', 'Dell', 'HP', 'Lenovo', 'Asus', 'Acer', 'Друга'], 20, true),
+                    $this->select('ram', 'RAM', ['8 GB', '16 GB', '32 GB', '64 GB', '128 GB'], 30, true),
+                    $this->select('disk', 'Диск', ['256 GB', '512 GB', '1 TB', '2 TB', '4 TB'], 40, true),
+                ]),
+                $this->category('ram-pamet', 'RAM памет', 'memory', [
+                    $this->select('kind', 'Тип', ['DDR3', 'DDR4', 'DDR5'], 20, true),
+                    $this->select('ram', 'Обем', ['8 GB', '16 GB', '32 GB', '64 GB', '128 GB'], 30, true),
+                    $this->select('brand', 'Марка', ['Kingston', 'Corsair', 'G.Skill', 'Crucial', 'Samsung', 'Друга'], 40, true),
+                ]),
+                $this->category('diskove', 'Дискове', 'chip', [
+                    $this->select('kind', 'Вид', ['SSD', 'NVMe', 'HDD', 'Външен'], 20, true),
+                    $this->select('disk', 'Обем', ['256 GB', '512 GB', '1 TB', '2 TB', '4 TB', '8 TB'], 30, true),
+                    $this->select('brand', 'Марка', ['Samsung', 'Western Digital', 'Seagate', 'Kingston', 'Crucial', 'Друга'], 40, true),
+                ]),
+                $this->category('mishki', 'Мишки', 'chip', [
+                    $this->select('kind', 'Вид', ['Жична', 'Безжична', 'Геймърска'], 20, true),
+                    $this->select('brand', 'Марка', ['Logitech', 'Razer', 'SteelSeries', 'Apple', 'Друга'], 30, true),
+                ]),
+                $this->category('klaviaturi', 'Клавиатури', 'chip', [
+                    $this->select('kind', 'Вид', ['Механична', 'Мембранна', 'Безжична'], 20, true),
+                    $this->select('brand', 'Марка', ['Logitech', 'Keychron', 'Razer', 'Apple', 'Друга'], 30, true),
+                ]),
+                $this->category('monitori', 'Монитори', 'monitor', [
+                    $this->select('brand', 'Марка', ['Dell', 'LG', 'Samsung', 'Asus', 'BenQ', 'Друга'], 20, true),
+                    $this->select('size', 'Диагонал', ['24"', '27"', '32"', '34"'], 30, true),
+                    $this->select('screen', 'Резолюция', ['Full HD', 'QHD', '4K'], 40, true),
+                ]),
+                $this->category('videokarti', 'Видеокарти', 'chip', [
+                    $this->select('brand', 'Марка', ['NVIDIA', 'AMD', 'Intel'], 20, true),
+                    $this->select('ram', 'Памет', ['4 GB', '6 GB', '8 GB', '12 GB', '16 GB', '24 GB'], 30, true),
+                ]),
+                $this->category('protsesori', 'Процесори', 'chip', [
+                    $this->select('brand', 'Марка', ['Intel', 'AMD'], 20, true),
+                    $this->select('kind', 'Сокет', ['LGA1700', 'LGA1851', 'AM4', 'AM5'], 30, true),
+                ]),
+                $this->category('platki', 'Дънни платки', 'chip', [
+                    $this->select('brand', 'Марка', ['ASUS', 'MSI', 'Gigabyte', 'ASRock', 'Друга'], 20, true),
+                    $this->select('kind', 'Сокет', ['LGA1700', 'LGA1851', 'AM4', 'AM5'], 30, true),
+                ]),
+                $this->category('zahranvaniya', 'Захранвания', 'chip', [
+                    $this->number('power', 'Мощност', 20, true, 200, 2000, 'W', false),
+                    $this->select('brand', 'Марка', ['Corsair', 'Seasonic', 'be quiet!', 'Chieftec', 'Друга'], 30, true),
+                ]),
+                $this->category('kutii', 'Кутии', 'chip', [
+                    $this->select('kind', 'Формат', ['Mini-ITX', 'Micro-ATX', 'Mid-Tower', 'Full-Tower'], 20, true),
+                ]),
+                $this->category('ohlazhdane', 'Охлаждане', 'chip', [
+                    $this->select('kind', 'Вид', ['Въздушно', 'Водно', 'Вентилатор'], 20, true),
+                ]),
+                $this->category('slushalki', 'Слушалки', 'chip', [
+                    $this->select('kind', 'Вид', ['Жични', 'Безжични', 'Геймърски', 'С микрофон'], 20, true),
+                    $this->select('brand', 'Марка', ['Sony', 'Logitech', 'HyperX', 'Apple', 'Друга'], 30, true),
+                ]),
+                $this->category('ueb-kameri', 'Уеб камери', 'chip', [
+                    $this->select('screen', 'Резолюция', ['720p', '1080p', '2K', '4K'], 20, true),
+                    $this->select('brand', 'Марка', ['Logitech', 'Razer', 'Microsoft', 'Друга'], 30, true),
+                ]),
+                $this->category('printeri', 'Принтери', 'chip', [
+                    $this->select('kind', 'Вид', ['Лазерен', 'Мастиленоструен', 'Многофункционален'], 20, true),
+                    $this->select('brand', 'Марка', ['HP', 'Canon', 'Epson', 'Brother', 'Друга'], 30, true),
+                ]),
+                $this->category('kabeli-i-adapteri', 'Кабели и адаптери', 'chip', [
+                    $this->select('kind', 'Вид', ['HDMI', 'DisplayPort', 'USB', 'Захранващ', 'Адаптер'], 20, true),
+                ]),
+            ]),
             $this->category('dom-i-gradina', 'Дом и градина', 'sofa', [
                 $this->condition(['Ново', 'Употребявано', 'За ремонт']),
             ], [

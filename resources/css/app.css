@@ -3,14 +3,17 @@
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
 @source '../views/**/*.blade.php';
+@source '../js/**/*.js';
 
 @theme {
     --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
     --color-ink: #ffffff;
-    --color-panel: #f6f6f6;
-    --color-panel-2: #efefef;
-    --color-line: #e4e4e4;
-    --color-muted: #5c5c5c;
+    --color-page: #f8fafc;
+    --color-card: #ffffff;
+    --color-panel: #f1f5f9;
+    --color-panel-2: #e8eef5;
+    --color-line: #e2e8f0;
+    --color-muted: #64748b;
     --color-paper: #161616;
 }
 
@@ -21,7 +24,9 @@ html {
 html.dark {
     color-scheme: dark;
     --color-ink: #090909;
-    --color-panel: #141414;
+    --color-page: #090909;
+    --color-card: #141414;
+    --color-panel: #1c1c1c;
     --color-panel-2: #101010;
     --color-line: #2a2a2a;
     --color-muted: #a3a3a3;
@@ -30,7 +35,7 @@ html.dark {
 
 @layer base {
     body {
-        @apply bg-ink text-paper antialiased;
+        @apply bg-page text-paper antialiased;
     }
 }
 
@@ -47,6 +52,89 @@ html.dark {
         z-index: 30;
     }
 
+    [data-theme-knob] {
+        top: 50%;
+        transform: translateY(-50%);
+    }
+
+    html.dark [data-theme-knob] {
+        transform: translate(1.5rem, -50%);
+    }
+
+    [data-theme-sun] {
+        color: var(--color-ink);
+    }
+
+    [data-theme-moon] {
+        color: var(--color-paper);
+    }
+
+    html.dark [data-theme-sun] {
+        color: var(--color-paper);
+    }
+
+    html.dark [data-theme-moon] {
+        color: var(--color-ink);
+    }
+
+    [data-drop][data-over] {
+        border-color: var(--color-paper);
+        background: var(--color-panel);
+    }
+
+    [data-photo-item][data-over] {
+        outline: 2px solid var(--color-paper);
+        outline-offset: 2px;
+    }
+
+    [data-editor-body] ul,
+    [data-editor-body] ol {
+        margin-top: 0.75rem;
+        padding-left: 1.25rem;
+    }
+
+    [data-editor-body] ul {
+        list-style: disc;
+    }
+
+    [data-editor-body] ol {
+        list-style: decimal;
+    }
+
+    [data-editor-body] a {
+        text-decoration: underline;
+    }
+
+    @keyframes obyavi-spin {
+        to {
+            transform: rotate(360deg);
+        }
+    }
+
+    [data-spinner] {
+        animation: obyavi-spin 0.7s linear infinite;
+    }
+
+    .ad-copy p + p,
+    .ad-copy ul,
+    .ad-copy ol {
+        margin-top: 0.75rem;
+    }
+
+    .ad-copy ul {
+        list-style: disc;
+        padding-left: 1.25rem;
+    }
+
+    .ad-copy ol {
+        list-style: decimal;
+        padding-left: 1.25rem;
+    }
+
+    .ad-copy a {
+        text-decoration: underline;
+    }
+
     [data-search-city] [data-picker-row]:has(input:checked) {
         font-weight: 500;
     }
@@ -58,4 +146,81 @@ html.dark {
     [data-filter-drawer] > summary::-webkit-details-marker {
         display: none;
     }
+
+    .bulgaria-map a path {
+        fill: var(--color-card);
+        stroke: var(--color-muted);
+        stroke-width: 1.25;
+        stroke-linejoin: round;
+        vector-effect: non-scaling-stroke;
+        transition: fill 0.15s ease;
+    }
+
+    .bulgaria-map a:hover path,
+    .bulgaria-map a:focus-visible path {
+        fill: var(--color-panel);
+    }
+
+    .bulgaria-map a.is-selected path {
+        fill: var(--color-paper);
+        stroke: var(--color-paper);
+    }
+
+    .bulgaria-map text {
+        fill: var(--color-paper);
+        font-family: inherit;
+        text-anchor: middle;
+        dominant-baseline: middle;
+        pointer-events: none;
+    }
+
+    .bulgaria-map a.is-selected text {
+        fill: var(--color-ink);
+    }
+}
+
+[data-chat-list],
+[data-chat-pane] {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    flex-direction: column;
+}
+
+[data-chat-pane] {
+    flex: 1;
+}
+
+@media (max-width: 767px) {
+    [data-chat-screen][data-open] [data-chat-list] {
+        display: none;
+    }
+
+    [data-chat-screen]:not([data-open]) [data-chat-pane] {
+        display: none;
+    }
+}
+
+@media (min-width: 768px) {
+    [data-chat-list] {
+        width: 22rem;
+        flex: none;
+        border-right: 1px solid var(--color-line);
+    }
+
+    [data-chat-back] {
+        display: none;
+    }
+}
+
+[data-chat-online] {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 9999px;
+    background: #22c55e;
+    box-shadow: 0 0 0 2px var(--color-page);
 }

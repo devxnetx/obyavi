@@ -7,7 +7,6 @@ use App\Models\Attribute;
 use App\Models\AttributeOption;
 use App\Models\Category;
 use App\Models\City;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 
 class CategoryListing
@@ -39,6 +38,47 @@ class CategoryListing
             'priceMax' => $priceMax,
             'filtered' => $this->isFiltered($sort, $priceMin, $priceMax, $filters),
             'pills' => $this->pills($category, $filters, $priceMin, $priceMax),
+        ];
+    }
+
+    public function presentGeneral(array $input): array
+    {
+        $sort = in_array($input['sort'] ?? '', self::SORTS, true) ? $input['sort'] : 'newest';
+        $priceMin = $this->nullableInt($input['price_min'] ?? null);
+        $priceMax = $this->nullableInt($input['price_max'] ?? null);
+        $cityIds = $this->ints($input['cities'] ?? []);
+        $filters = [$this->locationFilter($this->generalCityCounts($priceMin, $priceMax), $cityIds)];
+
+        $query = Ad::query()->published()->withCard();
+
+        if ($cityIds !== []) {
+            $query->whereIn('city_id', $cityIds);
+        }
+
+        if ($priceMin !== null) {
+            $query->where('price', '>=', $priceMin);
+        }
+
+        if ($priceMax !== null) {
+            $query->where('price', '<=', $priceMax);
+        }
+
+        $sorted = match ($sort) {
+            'oldest' => $query->oldest('published_at')->oldest('id'),
+            'price_asc' => $query->orderByRaw('CASE WHEN price IS NULL THEN 1 ELSE 0 END')->orderBy('price')->oldest('id'),
+            'price_desc' => $query->orderByRaw('CASE WHEN price IS NULL THEN 1 ELSE 0 END')->orderByDesc('price')->latest('id'),
+            default => $query->latest('published_at')->latest('id'),
+        };
+        $ads = $sorted->paginate(self::PER_PAGE)->withQueryString();
+
+        return [
+            'ads' => $ads,
+            'filters' => $filters,
+            'sort' => $sort,
+            'priceMin' => $priceMin,
+            'priceMax' => $priceMax,
+            'filtered' => $this->isFiltered($sort, $priceMin, $priceMax, $filters),
+            'pills' => [],
         ];
     }
 
@@ -169,10 +209,16 @@ class CategoryListing
             ];
         }
 
-        $counts = $this->cityCounts($category, $filters, $priceMin, $priceMax);
+        array_unshift($filters, $this->locationFilter($this->cityCounts($category, $filters, $priceMin, $priceMax), $cityIds));
+
+        return $filters;
+    }
+
+    private function locationFilter(array $counts, array $cityIds): array
+    {
         $cities = City::query()->orderBy('sort')->get();
 
-        array_unshift($filters, [
+        return [
             'kind' => 'location',
             'key' => 'cities',
             'name' => 'Локация',
@@ -189,9 +235,27 @@ class CategoryListing
                 'selected' => in_array($city->id, $cityIds, true),
                 'count' => $counts[$city->id] ?? 0,
             ])->all(),
-        ]);
+        ];
+    }
 
-        return $filters;
+    private function generalCityCounts(?int $priceMin, ?int $priceMax): array
+    {
+        $query = Ad::query()->published();
+
+        if ($priceMin !== null) {
+            $query->where('price', '>=', $priceMin);
+        }
+
+        if ($priceMax !== null) {
+            $query->where('price', '<=', $priceMax);
+        }
+
+        return $query
+            ->selectRaw('city_id, COUNT(*) as aggregate')
+            ->groupBy('city_id')
+            ->pluck('aggregate', 'city_id')
+            ->map(fn ($count) => (int) $count)
+            ->all();
     }
 
     private function matchingOptionIds(Category $category, string $key, array $selectedIds): array

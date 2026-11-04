@@ -20,12 +20,25 @@ class AdPublisher
             'category' => ['required', 'string', 'exists:categories,slug'],
             'city_id' => ['required', 'integer', 'exists:cities,id'],
             'title' => ['required', 'string', 'max:120'],
-            'description' => ['required', 'string', 'max:5000'],
+            'description' => ['required', 'string', 'max:20000'],
             'phone' => ['required', 'string', 'max:30'],
             'price' => ['nullable', 'integer', 'min:0', 'max:100000000'],
             'values' => ['array'],
             'photos' => ['nullable', 'array', 'max:8'],
             'photos.*' => ['image', 'max:5120'],
+        ], [
+            'title.required' => 'Въведете заглавие.',
+            'title.max' => 'Заглавието е до 120 символа.',
+            'category.required' => 'Изберете категория.',
+            'city_id.required' => 'Изберете град.',
+            'phone.required' => 'Въведете телефон.',
+            'price.integer' => 'Цената трябва да е цяло число.',
+            'price.min' => 'Цената не може да е отрицателна.',
+            'price.max' => 'Цената е твърде висока.',
+            'description.required' => 'Въведете описание.',
+            'photos.max' => 'Можете да качите до 8 снимки.',
+            'photos.*.image' => 'Качете снимка.',
+            'photos.*.max' => 'Всяка снимка трябва да е до 5 MB.',
         ])->validate();
 
         $phone = preg_replace('/\D+/', '', $base['phone']) ?? '';
@@ -35,6 +48,16 @@ class AdPublisher
                 'phone' => 'Въведете валиден телефон.',
             ]);
         }
+
+        $description = Ad::cleanDescription($base['description']);
+
+        if (Ad::plainText($description) === '') {
+            throw ValidationException::withMessages([
+                'description' => 'Въведете описание.',
+            ]);
+        }
+
+        $base['description'] = $description;
 
         $category = Category::query()->where('slug', $base['category'])->firstOrFail();
 
@@ -51,7 +74,22 @@ class AdPublisher
             $rules['values.'.$attribute->key] = $this->rulesFor($attribute);
         }
 
-        $checked = Validator::make($input, $rules)->validate();
+        $messages = [];
+
+        foreach ($attributes as $attribute) {
+            $key = 'values.'.$attribute->key;
+            $messages[$key.'.required'] = 'Попълнете '.$attribute->name.'.';
+            $messages[$key.'.integer'] = $attribute->name.' трябва да е цяло число.';
+
+            if ($attribute->type === 'number') {
+                $messages[$key.'.min'] = $attribute->name.' е твърде малко.';
+                $messages[$key.'.max'] = $attribute->name.' е твърде голямо.';
+            } elseif ($attribute->type !== 'select') {
+                $messages[$key.'.max'] = $attribute->name.' е до 120 символа.';
+            }
+        }
+
+        $checked = Validator::make($input, $rules, $messages)->validate();
         $rows = $this->rows($attributes, $checked['values'] ?? []);
 
         return DB::transaction(function () use ($user, $category, $base, $rows, $phone) {

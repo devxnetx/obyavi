@@ -142,9 +142,16 @@
             <rect x="4" y="14" width="6" height="6" />
             <rect x="14" y="14" width="6" height="6" />
             @break
+        @case('list')
+            <path d="M9 6h11M9 12h11M9 18h11" />
+            <path d="M4 6h.01M4 12h.01M4 18h.01" />
+            @break
         @case('user')
             <circle cx="12" cy="8" r="3" />
             <path d="M6 19c1.2-3 3.2-4.5 6-4.5s4.8 1.5 6 4.5" />
+            @break
+        @case('phone')
+            <path d="M7 3.5h3l1.5 4-2 1.5a12 12 0 0 0 5.5 5.5l1.5-2 4 1.5v3A2 2 0 0 1 19 19 16 16 0 0 1 5 5a2 2 0 0 1 2-1.5Z" />
             @break
         @case('clock')
             <circle cx="12" cy="12" r="8" />

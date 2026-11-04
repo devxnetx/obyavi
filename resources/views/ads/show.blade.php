@@ -20,7 +20,7 @@
 @section('content')
     <article class="mx-auto w-full max-w-6xl px-4 py-8">
         @if(session('success'))
-            <p data-flash class="mb-4 rounded-xl border border-line px-4 py-3 text-sm">{{ session('success') }}</p>
+            <p data-flash class="mb-4 rounded-xl border border-line bg-card px-4 py-3 text-sm">{{ session('success') }}</p>
         @endif
         <p class="text-sm text-muted">
             <a href="{{ route('home') }}" class="transition hover:text-paper">Начало</a>
@@ -35,7 +35,7 @@
         <div class="mt-6 grid items-start gap-8 lg:grid-cols-3">
             <div class="order-2 space-y-6 lg:order-1 lg:col-span-2">
                 @if($ad->images->isNotEmpty())
-                    <section data-gallery data-images='@json($ad->images->map(fn ($image) => $image->url())->values())' class="overflow-hidden rounded-xl border border-line">
+                    <section data-gallery data-images='@json($ad->images->map(fn ($image) => $image->url())->values())' class="overflow-hidden rounded-xl border border-line bg-card">
                         <div class="relative" data-gallery-stage>
                             <button type="button" data-gallery-open class="block w-full cursor-zoom-in" aria-label="Отвори галерията">
                                 <img data-gallery-main src="{{ $ad->images->first()->url() }}" alt="{{ $ad->title }}" class="aspect-[16/10] w-full object-cover">
@@ -98,10 +98,9 @@
 
                 @if($specs->isNotEmpty())
                     <section data-specs>
-                        <h2 class="text-lg font-medium">Характеристики</h2>
-                        <dl class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                        <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
                             @foreach($specs as $fact)
-                                <div class="rounded-2xl border border-line px-4 py-3" data-spec-icon="{{ $fact['icon'] }}">
+                                <div class="rounded-2xl border border-line bg-card px-4 py-3" data-spec-icon="{{ $fact['icon'] }}">
                                     <dt class="flex items-center gap-1.5 text-xs text-muted">
                                         <x-icon :name="$fact['icon']" class="h-3.5 w-3.5 shrink-0" />
                                         <span>{{ $fact['label'] }}</span>
@@ -114,25 +113,28 @@
                 @endif
 
                 @if(filled($ad->description))
-                    <section data-description class="rounded-xl border border-line p-6">
+                    <section data-description class="rounded-xl border border-line bg-card p-6">
                         <h2 class="text-lg font-medium">Описание</h2>
-                        <p class="mt-4 whitespace-pre-line leading-relaxed">{{ $ad->description }}</p>
+                        <div class="ad-copy mt-4 leading-relaxed">{{ $ad->descriptionHtml() }}</div>
                     </section>
                 @endif
             </div>
 
             <div class="order-1 space-y-4 lg:sticky lg:top-4 lg:order-2 lg:self-start">
-                <section data-ad-summary class="rounded-xl border border-line p-6">
+                <section data-ad-summary class="rounded-xl border border-line bg-card p-6">
                     <h1 class="text-xl font-medium leading-tight">{{ $ad->title }}</h1>
                     <p class="mt-2 text-sm text-muted">{{ $ad->city->name }}</p>
                     <p class="mt-4 text-3xl font-medium tracking-tight">{{ $ad->priceLabel() }}</p>
+                    @if($ad->isSold())
+                        <p class="mt-3 inline-flex rounded-full border border-line px-3 py-1 text-xs">Продадена</p>
+                    @endif
 
                     <div class="mt-5 flex flex-wrap gap-2">
                         <x-favorite-button :ad="$ad" labeled />
-                        <button type="button" onclick="window.print()" class="inline-flex items-center gap-2 rounded-lg border border-line bg-ink px-3 py-2 text-xs text-muted transition hover:text-paper"><x-icon name="print" class="h-4 w-4" /> Печат</button>
+                        <button type="button" onclick="window.print()" class="inline-flex items-center gap-2 rounded-lg border border-line bg-card px-3 py-2 text-xs text-muted transition hover:text-paper"><x-icon name="print" class="h-4 w-4" /> Печат</button>
                         <div class="relative" data-share>
-                            <button type="button" data-share-toggle class="inline-flex items-center gap-2 rounded-lg border border-line bg-ink px-3 py-2 text-xs text-muted transition hover:text-paper"><x-icon name="share" class="h-4 w-4" /> Сподели</button>
-                            <div data-share-menu hidden class="absolute right-0 z-20 mt-2 w-48 rounded-xl border border-line bg-ink p-2 shadow-lg">
+                            <button type="button" data-share-toggle class="inline-flex items-center gap-2 rounded-lg border border-line bg-card px-3 py-2 text-xs text-muted transition hover:text-paper"><x-icon name="share" class="h-4 w-4" /> Сподели</button>
+                            <div data-share-menu hidden class="absolute right-0 z-20 mt-2 w-48 rounded-xl border border-line bg-card p-2 shadow-lg">
                                 <button type="button" data-copy="{{ $shareUrl }}" class="flex w-full rounded-lg px-3 py-2 text-left text-xs hover:text-paper">Копирай връзката</button>
                                 <a href="https://www.facebook.com/sharer/sharer.php?u={{ urlencode($shareUrl) }}" target="_blank" rel="noopener" class="flex rounded-lg px-3 py-2 text-xs hover:text-paper">Facebook</a>
                                 <a href="https://wa.me/?text={{ urlencode($shareText) }}" target="_blank" rel="noopener" class="flex rounded-lg px-3 py-2 text-xs hover:text-paper">WhatsApp</a>
@@ -140,8 +142,8 @@
                             </div>
                         </div>
                         <div class="relative" data-report>
-                            <button type="button" data-report-toggle class="inline-flex items-center gap-2 rounded-lg border border-line bg-ink px-3 py-2 text-xs text-muted transition hover:text-paper"><x-icon name="flag" class="h-4 w-4" /> Докладвай проблем</button>
-                            <div data-report-menu @unless($errors->has('reason') || $errors->has('details')) hidden @endunless class="absolute right-0 z-20 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-ink p-4 shadow-lg">
+                            <button type="button" data-report-toggle class="inline-flex items-center gap-2 rounded-lg border border-line bg-card px-3 py-2 text-xs text-muted transition hover:text-paper"><x-icon name="flag" class="h-4 w-4" /> Докладвай проблем</button>
+                            <div data-report-menu @unless($errors->has('reason') || $errors->has('details')) hidden @endunless class="absolute right-0 z-20 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-card p-4 shadow-lg">
                                 <form method="post" action="{{ route('ads.report', $ad) }}" class="space-y-3">
                                     @csrf
                                     <div>
@@ -184,29 +186,37 @@
                     </dl>
                 </section>
 
-                <section data-seller-card class="rounded-xl border border-line p-6">
-                    <h2 class="text-sm font-medium">За продавача</h2>
-                    <div class="mt-4 flex items-center gap-3">
-                        @if($ad->user->avatar)
-                            <img src="{{ $ad->user->avatar }}" alt="" class="h-14 w-14 rounded-full object-cover">
+                <section data-seller-card class="rounded-xl border border-line bg-card p-6">
+                    <div class="flex items-center gap-3">
+                        @if($ad->user->logoUrl())
+                            <img src="{{ $ad->user->logoUrl() }}" alt="" class="h-14 w-14 rounded-full object-cover">
                         @else
-                            <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-line bg-ink text-lg" aria-hidden="true">{{ $initial }}</span>
+                            <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-line bg-card text-lg" aria-hidden="true">{{ $initial }}</span>
                         @endif
                         <div class="min-w-0">
-                            <p class="truncate font-medium">{{ $ad->user->name }}</p>
+                            @if($ad->user->slug)
+                                <a href="{{ route('sellers.show', $ad->user) }}" data-seller-link class="block truncate font-medium hover:underline">{{ $ad->user->name }}</a>
+                            @else
+                                <p class="truncate font-medium">{{ $ad->user->name }}</p>
+                            @endif
+                            @if($ad->user->is_verified)
+                                <p class="mt-1 text-sm">Проверен продавач</p>
+                            @endif
                             <p class="mt-1 text-sm text-muted">В obyavi от {{ $ad->user->created_at->locale('bg')->isoFormat('MMMM YYYY') }}</p>
                             <p class="text-sm text-muted">{{ $sellerCount }} {{ $sellerCount === 1 ? 'обява' : 'обяви' }}</p>
                         </div>
                     </div>
-                    @if($tel)
-                        <a href="tel:{{ $tel }}" data-phone class="mt-5 flex w-full items-center justify-center gap-2 rounded-lg bg-paper px-4 py-2.5 text-sm font-medium text-ink">
-                            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-                                <path d="M7 3.5h3l1.5 4-2 1.5a12 12 0 0 0 5.5 5.5l1.5-2 4 1.5v3A2 2 0 0 1 19 19 16 16 0 0 1 5 5a2 2 0 0 1 2-1.5Z" stroke-linejoin="round" />
-                            </svg>
-                            Обади се · {{ $phone }}
-                        </a>
-                    @endif
                 </section>
+                @if($tel)
+                    <a href="tel:{{ $tel }}" data-phone class="flex w-full items-center justify-center gap-2 rounded-lg bg-paper px-4 py-2.5 text-sm font-medium text-ink">
+                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                            <path d="M7 3.5h3l1.5 4-2 1.5a12 12 0 0 0 5.5 5.5l1.5-2 4 1.5v3A2 2 0 0 1 19 19 16 16 0 0 1 5 5a2 2 0 0 1 2-1.5Z" stroke-linejoin="round" />
+                        </svg>
+                        Обади се · {{ $phone }}
+                    </a>
+                @endif
+
+                @include('ads.message')
 
                 @if($ad->price !== null)
                     @php
@@ -224,7 +234,7 @@
                             'eur_to_bgn' => config('leasing.eur_to_bgn'),
                         ];
                     @endphp
-                    <button type="button" data-lease-open class="w-full rounded-xl border border-line px-6 py-5 text-left transition hover:border-paper" aria-haspopup="dialog" aria-expanded="false">
+                    <button type="button" data-lease-open class="w-full rounded-xl border border-line bg-card px-6 py-5 text-left transition hover:border-paper" aria-haspopup="dialog" aria-expanded="false">
                         <span class="block text-sm font-medium">Лизинг калкулатор</span>
                         <span class="mt-1 block text-xs text-muted">Ориентировъчна месечна вноска</span>
                     </button>
@@ -236,7 +246,7 @@
                         data-lease-config='@json($leaseConfig)'
                         class="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4"
                     >
-                        <div data-lease-dialog class="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-line bg-ink p-6" role="dialog" aria-modal="true" aria-labelledby="lease-title">
+                        <div data-lease-dialog class="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-line bg-card p-6" role="dialog" aria-modal="true" aria-labelledby="lease-title">
                             <div class="flex items-start justify-between gap-4">
                                 <h2 id="lease-title" class="text-lg font-medium">Лизинг калкулатор</h2>
                                 <button type="button" data-lease-close class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line" aria-label="Затвори">
@@ -283,7 +293,13 @@
 
         @if($sellerAds->isNotEmpty())
             <section class="mt-12" data-seller-ads>
-                <h2 class="text-lg font-medium">Още от {{ $ad->user->name }}</h2>
+                <h2 class="text-lg font-medium">
+                    @if($ad->user->slug)
+                        <a href="{{ route('sellers.show', $ad->user) }}" class="transition hover:text-muted">Още от {{ $ad->user->name }}</a>
+                    @else
+                        Още от {{ $ad->user->name }}
+                    @endif
+                </h2>
                 <div class="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
                     @foreach($sellerAds as $item)
                         <x-ad-card :ad="$item" />

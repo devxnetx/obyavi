@@ -5,9 +5,14 @@
 @section('content')
     <div class="mx-auto w-full max-w-md px-4 py-16">
         <h1 class="text-center text-3xl font-medium tracking-tight">Регистрация</h1>
-        <p class="mt-2 text-center text-sm text-muted">Профилът се потвърждава веднага, за да можете да тествате.</p>
+        <p class="mt-2 text-center text-sm text-muted">С имейл или със същия вход като Google, Facebook и Apple.</p>
 
-        <form method="post" action="{{ route('register') }}" class="mt-8 space-y-4">
+        @if(session('error'))
+            <p class="mt-4 text-center text-sm text-red-400">{{ session('error') }}</p>
+        @endif
+
+        <div class="mt-8 rounded-2xl border border-line bg-card p-6">
+        <form method="post" action="{{ route('register') }}" class="space-y-4">
             @csrf
             <div>
                 <label for="name" class="mb-1.5 block text-sm text-muted">Име</label>
@@ -35,5 +40,10 @@
             Вече имате профил?
             <a href="{{ route('login') }}" class="text-paper">Вход</a>
         </p>
+
+        <div class="mt-8 border-t border-line pt-8">
+            <x-social-buttons />
+        </div>
+        </div>
     </div>
 @endsection

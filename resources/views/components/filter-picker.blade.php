@@ -16,8 +16,8 @@
                 <path d="M5 7.5 10 12.5 15 7.5" />
             </svg>
         </button>
-        <div data-picker-panel hidden class="absolute left-0 top-full z-30 mt-1 max-h-72 w-full overflow-auto rounded-xl border border-line bg-ink p-2 shadow-lg">
-            <input type="search" data-picker-search placeholder="Търсене" autocomplete="off" class="mb-1 h-9 w-full rounded-lg border border-line bg-ink px-2 text-sm text-paper outline-none placeholder:text-muted">
+        <div data-picker-panel hidden class="absolute left-0 top-full z-30 mt-1 max-h-72 w-full overflow-auto rounded-xl border border-line bg-card p-2 shadow-lg">
+            <input type="search" data-picker-search placeholder="Търсене" autocomplete="off" class="mb-1 h-9 w-full rounded-lg border border-line bg-card px-2 text-sm text-paper outline-none placeholder:text-muted">
             <div data-picker-options>
                 @unless($filter['multiple'])
                     <label data-picker-row data-all class="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-panel">

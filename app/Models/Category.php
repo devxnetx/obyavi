@@ -82,10 +82,11 @@ class Category extends Model
         return $ids;
     }
 
-    public static function publishedSubtreeCounts(): array
+    public static function publishedSubtreeCounts(?int $cityId = null): array
     {
         $direct = Ad::query()
             ->published()
+            ->when($cityId, fn ($query) => $query->where('city_id', $cityId))
             ->selectRaw('category_id, COUNT(*) as aggregate')
             ->groupBy('category_id')
             ->pluck('aggregate', 'category_id');
@@ -118,7 +119,17 @@ class Category extends Model
 
     public static function assignPublishedCounts(iterable ...$groups): void
     {
-        $counts = self::publishedSubtreeCounts();
+        self::applyPublishedCounts(null, $groups);
+    }
+
+    public static function assignPublishedCountsInCity(int $cityId, iterable ...$groups): void
+    {
+        self::applyPublishedCounts($cityId, $groups);
+    }
+
+    private static function applyPublishedCounts(?int $cityId, array $groups): void
+    {
+        $counts = self::publishedSubtreeCounts($cityId);
 
         foreach ($groups as $group) {
             foreach ($group as $category) {

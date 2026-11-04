@@ -14,12 +14,15 @@ class DemoSeeder extends Seeder
 {
     public function run(): void
     {
+        $sofia = City::query()->where('slug', 'sofia')->firstOrFail();
+
         $user = User::query()->create([
             'name' => 'Демо',
             'email' => 'demo@obyavi.test',
             'password' => 'password',
             'phone' => '0888123456',
             'email_verified_at' => now(),
+            ...self::profile($sofia->id),
         ]);
 
         $publisher = app(AdPublisher::class);
@@ -49,6 +52,21 @@ class DemoSeeder extends Seeder
                 ]);
             }
         }
+    }
+
+    public static function profile(?int $cityId): array
+    {
+        return [
+            'slug' => 'demo',
+            'about' => 'Демо е публичен профил на продавач. Тук са контактите, описанието и всички активни обяви на акаунта.',
+            'website' => 'https://example.com',
+            'address' => 'бул. Витоша №1',
+            'city_id' => $cityId,
+            'cover' => 'images/sellers/demo-cover.svg',
+            'is_verified' => true,
+            'verified_at' => now(),
+            'member_since_year' => 2024,
+        ];
     }
 
     public static function imageFiles(): array

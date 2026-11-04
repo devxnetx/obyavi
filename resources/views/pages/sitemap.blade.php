@@ -4,6 +4,7 @@
 
 @section('content')
     <div class="mx-auto w-full max-w-3xl px-4 py-10">
+    <div class="rounded-2xl border border-line bg-card px-6 py-8">
         <h1 class="text-3xl font-medium tracking-tight">Карта на сайта</h1>
         <ul class="mt-8 space-y-6">
             @foreach($categories as $category)
@@ -17,5 +18,6 @@
                 </li>
             @endforeach
         </ul>
+    </div>
     </div>
 @endsection

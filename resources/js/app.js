@@ -23,6 +23,25 @@ const form = document.querySelector('[data-ad-form]');
 if (form) {
     const category = form.querySelector('[name="category"]');
     const panels = [...form.querySelectorAll('[data-category-panel]')];
+    const steps = [...form.querySelectorAll('[data-step]')];
+    const tabs = [...form.querySelectorAll('[data-goto]')];
+    const back = form.querySelector('[data-back]');
+    const next = form.querySelector('[data-next]');
+    const publish = form.querySelector('[data-publish]');
+    const overlay = document.querySelector('[data-publish-overlay]');
+    const editor = form.querySelector('[data-editor-body]');
+    const description = form.querySelector('[data-description]');
+    const photoInput = form.querySelector('[data-photos]');
+    const photoList = form.querySelector('[data-photo-list]');
+    const drop = form.querySelector('[data-drop]');
+    const files = [];
+    const previewUrls = new Map();
+    let step = Number(form.dataset.initialStep || '1');
+    let dragFrom = null;
+
+    if (![1, 2, 3].includes(step)) {
+        step = 1;
+    }
 
     const filterDependents = (panel) => {
         panel.querySelectorAll('select[data-depends]').forEach((child) => {
@@ -57,6 +76,399 @@ if (form) {
         });
     };
 
+    const setError = (name, message) => {
+        const note = form.querySelector(`[data-error-for="${name}"]`);
+
+        if (!note) {
+            return;
+        }
+
+        note.textContent = message;
+        note.hidden = false;
+    };
+
+    const setFieldError = (field, message) => {
+        const note = field.parentElement?.querySelector('[data-field-error]');
+
+        if (!note) {
+            return;
+        }
+
+        note.textContent = message;
+        note.hidden = false;
+    };
+
+    const clearStepErrors = (number) => {
+        form.querySelector(`[data-step="${number}"]`)?.querySelectorAll('[data-error-for], [data-field-error]').forEach((note) => {
+            note.textContent = '';
+            note.hidden = true;
+        });
+    };
+
+    const focusError = (number) => {
+        const note = form.querySelector(`[data-step="${number}"]`)?.querySelector('[data-error-for]:not([hidden]), [data-field-error]:not([hidden])');
+        const field = note?.parentElement?.querySelector('input, select, textarea, [data-editor-body]');
+        note?.scrollIntoView({ block: 'nearest' });
+        field?.focus();
+    };
+
+    const digits = (value) => value.replace(/\D+/g, '');
+
+    const editorText = () => (editor?.innerText || '').replace(/\u00a0/g, ' ').trim();
+
+    const syncEditor = () => {
+        if (!editor || !description) {
+            return;
+        }
+
+        const html = editor.innerHTML.trim();
+        description.value = /<\/?[a-z][\s\S]*>/i.test(html) ? html : editorText();
+    };
+
+    const paintTab = (tab, on) => {
+        tab.setAttribute('aria-current', on ? 'step' : 'false');
+        tab.classList.toggle('border-paper', on);
+        tab.classList.toggle('bg-panel', on);
+        tab.classList.toggle('text-paper', on);
+        tab.classList.toggle('border-line', !on);
+        tab.classList.toggle('text-muted', !on);
+    };
+
+    const showStep = (nextStep) => {
+        step = nextStep;
+        steps.forEach((panel) => {
+            panel.hidden = Number(panel.dataset.step) !== step;
+        });
+        tabs.forEach((tab) => paintTab(tab, Number(tab.dataset.goto) === step));
+
+        if (back) {
+            back.hidden = step === 1;
+        }
+
+        if (next) {
+            next.hidden = step === 3;
+        }
+
+        if (publish) {
+            publish.hidden = step !== 3;
+        }
+    };
+
+    const validateDetails = () => {
+        clearStepErrors(1);
+        let ok = true;
+        const title = form.querySelector('[name="title"]');
+        const price = form.querySelector('[name="price"]');
+        const city = form.querySelector('[name="city_id"]');
+        const phone = form.querySelector('[name="phone"]');
+        const titleValue = title.value.trim();
+        const priceValue = price.value.trim();
+        const phoneDigits = digits(phone.value);
+
+        if (titleValue === '') {
+            setError('title', 'Въведете заглавие.');
+            ok = false;
+        } else if (titleValue.length > 120) {
+            setError('title', 'Заглавието е до 120 символа.');
+            ok = false;
+        }
+
+        if (priceValue !== '' && !/^\d+$/.test(priceValue)) {
+            setError('price', 'Цената трябва да е цяло число.');
+            ok = false;
+        } else if (priceValue !== '' && Number(priceValue) > 100000000) {
+            setError('price', 'Цената е твърде висока.');
+            ok = false;
+        }
+
+        if (category.value === '') {
+            setError('category', 'Изберете категория.');
+            ok = false;
+        }
+
+        if (city.value === '') {
+            setError('city_id', 'Изберете град.');
+            ok = false;
+        }
+
+        if (phone.value.trim() === '') {
+            setError('phone', 'Въведете телефон.');
+            ok = false;
+        } else if (phoneDigits.length < 8 || phoneDigits.length > 15) {
+            setError('phone', 'Въведете валиден телефон.');
+            ok = false;
+        }
+
+        return ok;
+    };
+
+    const validateMedia = () => {
+        clearStepErrors(2);
+        syncEditor();
+        let ok = true;
+
+        if (editorText() === '') {
+            setError('description', 'Въведете описание.');
+            ok = false;
+        }
+
+        if (files.length > 8) {
+            setError('photos', 'Можете да качите до 8 снимки.');
+            ok = false;
+        }
+
+        files.forEach((file) => {
+            if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type)) {
+                setError('photos', 'Качете снимка.');
+                ok = false;
+            } else if (file.size > 5120 * 1024) {
+                setError('photos', 'Всяка снимка трябва да е до 5 MB.');
+                ok = false;
+            }
+        });
+
+        return ok;
+    };
+
+    const validateAttributes = () => {
+        clearStepErrors(3);
+        const panel = panels.find((item) => item.dataset.categoryPanel === category.value);
+
+        if (!panel) {
+            setError('category', 'Изберете категория.');
+
+            return false;
+        }
+
+        let ok = true;
+
+        panel.querySelectorAll('input, select, textarea').forEach((field) => {
+            if (field.disabled) {
+                return;
+            }
+
+            const label = field.dataset.label || 'полето';
+            const value = field.value.trim();
+
+            if (field.hasAttribute('data-required') && value === '') {
+                setFieldError(field, `Попълнете ${label}.`);
+                ok = false;
+
+                return;
+            }
+
+            if (value === '') {
+                return;
+            }
+
+            if (field.inputMode === 'numeric' && !/^\d+$/.test(value)) {
+                setFieldError(field, `${label} трябва да е цяло число.`);
+                ok = false;
+
+                return;
+            }
+
+            if (field.hasAttribute('min') && Number(value) < Number(field.min)) {
+                setFieldError(field, `${label} е твърде малко.`);
+                ok = false;
+            } else if (field.hasAttribute('max') && Number(value) > Number(field.max)) {
+                setFieldError(field, `${label} е твърде голямо.`);
+                ok = false;
+            } else if (field.hasAttribute('maxlength') && value.length > Number(field.getAttribute('maxlength'))) {
+                setFieldError(field, `${label} е до 120 символа.`);
+                ok = false;
+            }
+        });
+
+        return ok;
+    };
+
+    const validate = (number) => {
+        if (number === 1) {
+            return validateDetails();
+        }
+
+        if (number === 2) {
+            return validateMedia();
+        }
+
+        return validateAttributes();
+    };
+
+    const go = (target) => {
+        if (target === step) {
+            return;
+        }
+
+        if (target < step) {
+            showStep(target);
+
+            return;
+        }
+
+        for (let number = step; number < target; number += 1) {
+            if (!validate(number)) {
+                showStep(number);
+                focusError(number);
+
+                return;
+            }
+        }
+
+        showStep(target);
+    };
+
+    const urlFor = (file) => {
+        if (!previewUrls.has(file)) {
+            previewUrls.set(file, URL.createObjectURL(file));
+        }
+
+        return previewUrls.get(file);
+    };
+
+    const moveFile = (from, to) => {
+        if (to < 0 || to >= files.length || from === to) {
+            return;
+        }
+
+        const [file] = files.splice(from, 1);
+        files.splice(to, 0, file);
+        renderPhotos();
+    };
+
+    const removeFile = (index) => {
+        const [file] = files.splice(index, 1);
+        const url = previewUrls.get(file);
+
+        if (url) {
+            URL.revokeObjectURL(url);
+            previewUrls.delete(file);
+        }
+
+        renderPhotos();
+    };
+
+    const renderPhotos = () => {
+        if (!photoList) {
+            return;
+        }
+
+        photoList.replaceChildren();
+        dragFrom = null;
+
+        files.forEach((file, index) => {
+            const item = document.createElement('li');
+            item.className = 'relative aspect-square overflow-hidden rounded-xl border border-line bg-panel';
+            item.draggable = true;
+            item.dataset.photoItem = String(index);
+
+            const image = document.createElement('img');
+            image.src = urlFor(file);
+            image.alt = '';
+            image.className = 'h-full w-full object-cover';
+            item.append(image);
+
+            const bar = document.createElement('div');
+            bar.className = 'absolute inset-x-0 bottom-0 flex justify-between bg-page/80 p-1';
+
+            const control = (label, onClick, disabled) => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = label;
+                button.disabled = disabled;
+                button.className = 'rounded-md px-1.5 text-sm text-paper disabled:opacity-30';
+                button.addEventListener('click', (event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    onClick();
+                });
+
+                return button;
+            };
+
+            bar.append(
+                control('‹', () => moveFile(index, index - 1), index === 0),
+                control('›', () => moveFile(index, index + 1), index === files.length - 1),
+                control('×', () => removeFile(index), false),
+            );
+            item.append(bar);
+
+            item.addEventListener('dragstart', (event) => {
+                dragFrom = index;
+                event.dataTransfer.effectAllowed = 'move';
+                event.dataTransfer.setData('text/plain', String(index));
+            });
+            item.addEventListener('dragover', (event) => {
+                if (dragFrom === null) {
+                    return;
+                }
+
+                event.preventDefault();
+                item.dataset.over = '1';
+            });
+            item.addEventListener('dragleave', () => item.removeAttribute('data-over'));
+            item.addEventListener('drop', (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                item.removeAttribute('data-over');
+                const from = dragFrom;
+                dragFrom = null;
+
+                if (from !== null) {
+                    moveFile(from, index);
+                }
+            });
+            item.addEventListener('dragend', () => {
+                dragFrom = null;
+                item.removeAttribute('data-over');
+            });
+
+            photoList.append(item);
+        });
+    };
+
+    const addFiles = (list) => {
+        let message = '';
+
+        [...(list || [])].forEach((file) => {
+            if (files.length >= 8) {
+                message = 'Можете да качите до 8 снимки.';
+
+                return;
+            }
+
+            if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type)) {
+                message = 'Качете снимка.';
+
+                return;
+            }
+
+            if (file.size > 5120 * 1024) {
+                message = 'Всяка снимка трябва да е до 5 MB.';
+
+                return;
+            }
+
+            files.push(file);
+        });
+
+        renderPhotos();
+
+        if (message) {
+            setError('photos', message);
+        }
+    };
+
+    const syncPhotos = () => {
+        if (!photoInput || typeof DataTransfer === 'undefined') {
+            return;
+        }
+
+        const transfer = new DataTransfer();
+        files.forEach((file) => transfer.items.add(file));
+        photoInput.files = transfer.files;
+    };
+
     category?.addEventListener('change', showPanel);
     form.addEventListener('change', (event) => {
         const panel = event.target.closest('[data-category-panel]');
@@ -65,7 +477,141 @@ if (form) {
             filterDependents(panel);
         }
     });
+    form.addEventListener('input', (event) => {
+        const note = event.target.parentElement?.querySelector(':scope > [data-error-for], :scope > [data-field-error]');
+
+        if (note) {
+            note.textContent = '';
+            note.hidden = true;
+        }
+    });
+    form.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) {
+            return;
+        }
+
+        if (event.target.closest('[data-editor-body]') || step === 3 || !event.target.matches('input, select')) {
+            return;
+        }
+
+        event.preventDefault();
+        go(step + 1);
+    });
+
+    tabs.forEach((tab) => tab.addEventListener('click', () => go(Number(tab.dataset.goto))));
+    back?.addEventListener('click', () => go(step - 1));
+    next?.addEventListener('click', () => go(step + 1));
+
+    photoInput?.addEventListener('change', () => {
+        addFiles(photoInput.files);
+        photoInput.value = '';
+    });
+    drop?.addEventListener('dragover', (event) => {
+        event.preventDefault();
+        drop.dataset.over = '1';
+    });
+    drop?.addEventListener('dragleave', (event) => {
+        if (!drop.contains(event.relatedTarget)) {
+            drop.removeAttribute('data-over');
+        }
+    });
+    drop?.addEventListener('drop', (event) => {
+        event.preventDefault();
+        drop.removeAttribute('data-over');
+
+        if (dragFrom !== null) {
+            dragFrom = null;
+
+            return;
+        }
+
+        addFiles(event.dataTransfer?.files);
+    });
+
+    editor?.addEventListener('input', () => {
+        syncEditor();
+        const note = form.querySelector('[data-error-for="description"]');
+
+        if (note) {
+            note.textContent = '';
+            note.hidden = true;
+        }
+    });
+    form.querySelectorAll('[data-cmd]').forEach((button) => {
+        button.addEventListener('mousedown', (event) => event.preventDefault());
+        button.addEventListener('click', () => {
+            editor?.focus();
+            document.execCommand(button.dataset.cmd, false, null);
+            syncEditor();
+        });
+    });
+    form.querySelector('[data-link]')?.addEventListener('mousedown', (event) => event.preventDefault());
+    form.querySelector('[data-link]')?.addEventListener('click', () => {
+        const selection = window.getSelection();
+        const range = selection && selection.rangeCount ? selection.getRangeAt(0) : null;
+        const href = window.prompt('Адрес на връзката');
+
+        if (!href) {
+            return;
+        }
+
+        const clean = href.trim();
+        editor?.focus();
+
+        if (range && selection) {
+            selection.removeAllRanges();
+            selection.addRange(range);
+        }
+
+        if (!/^(https?:\/\/|mailto:)/i.test(clean)) {
+            setError('description', 'Връзката трябва да започва с http://, https:// или mailto:.');
+
+            return;
+        }
+
+        document.execCommand('createLink', false, clean);
+        syncEditor();
+    });
+
+    form.addEventListener('submit', (event) => {
+        if (step !== 3) {
+            event.preventDefault();
+
+            return;
+        }
+
+        syncEditor();
+        syncPhotos();
+
+        for (let number = 1; number <= 3; number += 1) {
+            if (!validate(number)) {
+                event.preventDefault();
+                showStep(number);
+                focusError(number);
+
+                return;
+            }
+        }
+
+        if (overlay) {
+            overlay.hidden = false;
+        }
+
+        if (publish) {
+            publish.disabled = true;
+        }
+
+        if (next) {
+            next.disabled = true;
+        }
+
+        if (back) {
+            back.disabled = true;
+        }
+    });
+
     showPanel();
+    showStep(step);
 }
 
 const themeKey = 'obyavi-theme';
@@ -74,7 +620,8 @@ const applyTheme = (theme) => {
     const dark = theme === 'dark';
     document.documentElement.classList.toggle('dark', dark);
     document.querySelectorAll('[data-theme-toggle]').forEach((button) => {
-        button.textContent = dark ? 'Светла' : 'Тъмна';
+        button.setAttribute('aria-checked', dark ? 'true' : 'false');
+        button.setAttribute('aria-label', dark ? 'Светла тема' : 'Тъмна тема');
     });
 };
 
@@ -329,7 +876,10 @@ const hideMenus = (selector) => {
 document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
         document.querySelectorAll('[data-picker][data-open]').forEach(closePicker);
-        hideMenus('[data-share-menu], [data-report-menu]');
+        hideMenus('[data-share-menu], [data-report-menu], [data-account-panel]');
+        document.querySelectorAll('[data-account-toggle]').forEach((button) => {
+            button.setAttribute('aria-expanded', 'false');
+        });
     }
 });
 
@@ -357,13 +907,29 @@ document.querySelectorAll('[data-report]').forEach((report) => {
     });
 });
 
+document.querySelectorAll('[data-account-menu]').forEach((menu) => {
+    const panel = menu.querySelector('[data-account-panel]');
+    const toggle = menu.querySelector('[data-account-toggle]');
+
+    toggle?.addEventListener('click', () => {
+        const open = panel.hidden;
+        hideMenus('[data-share-menu], [data-report-menu], [data-account-panel]');
+        document.querySelectorAll('[data-account-toggle]').forEach((button) => {
+            button.setAttribute('aria-expanded', 'false');
+        });
+        panel.hidden = !open;
+        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+});
+
 document.addEventListener('click', (event) => {
-    document.querySelectorAll('[data-share], [data-report]').forEach((root) => {
+    document.querySelectorAll('[data-share], [data-report], [data-account-menu]').forEach((root) => {
         if (!root.contains(event.target)) {
-            const menu = root.querySelector('[data-share-menu], [data-report-menu]');
+            const menu = root.querySelector('[data-share-menu], [data-report-menu], [data-account-panel]');
             if (menu) {
                 menu.hidden = true;
             }
+            root.querySelector('[data-account-toggle]')?.setAttribute('aria-expanded', 'false');
         }
     });
 });
@@ -610,3 +1176,724 @@ document.querySelectorAll('[data-lease]').forEach((modal) => {
 
     render();
 });
+
+const escapeHtml = (value) => String(value)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+
+document.querySelectorAll('[data-search-suggest]').forEach((form) => {
+    const input = form.querySelector('input[name="q"]');
+    const panel = form.querySelector('[data-suggest-panel]');
+
+    if (!input || !panel) {
+        return;
+    }
+
+    let timer = 0;
+    let request = null;
+
+    const close = () => {
+        panel.hidden = true;
+        panel.innerHTML = '';
+    };
+
+    const activate = (items, index) => {
+        items.forEach((item, itemIndex) => {
+            const active = itemIndex === index;
+            item.dataset.active = active ? 'true' : 'false';
+            item.classList.toggle('bg-panel', active);
+        });
+    };
+
+    const render = (payload) => {
+        const rows = [];
+
+        payload.categories.forEach((category) => {
+            rows.push(`<a data-suggest-item href="${escapeHtml(category.url)}" class="block truncate px-4 py-2 text-sm font-medium hover:bg-panel">${escapeHtml(category.name)}</a>`);
+        });
+
+        payload.ads.forEach((ad) => {
+            rows.push(`<a data-suggest-item href="${escapeHtml(ad.url)}" class="flex min-w-0 items-center justify-between gap-3 px-4 py-2 text-sm hover:bg-panel"><span class="truncate">${escapeHtml(ad.title)}</span><span class="shrink-0 text-muted">${escapeHtml(ad.meta)}</span></a>`);
+        });
+
+        if (payload.more) {
+            rows.push(`<a data-suggest-item href="${escapeHtml(payload.more_url)}" class="block border-t border-line px-4 py-2 text-sm font-medium hover:bg-panel">${escapeHtml(payload.more)}</a>`);
+        }
+
+        if (rows.length === 0) {
+            close();
+            return;
+        }
+
+        panel.innerHTML = rows.join('');
+        panel.hidden = false;
+    };
+
+    const refresh = () => {
+        const term = input.value.trim();
+
+        if (term.length < 2) {
+            close();
+            return;
+        }
+
+        const city = form.querySelector('input[name="city"]:checked')?.value || '';
+        const url = new URL(form.dataset.suggestUrl, window.location.origin);
+        url.searchParams.set('q', term);
+
+        if (city) {
+            url.searchParams.set('city', city);
+        }
+
+        request?.abort();
+        request = new AbortController();
+
+        fetch(url, { headers: { Accept: 'application/json' }, signal: request.signal })
+            .then((response) => (response.ok ? response.json() : null))
+            .then((payload) => {
+                if (payload) {
+                    render(payload);
+                }
+            })
+            .catch((error) => {
+                if (error.name !== 'AbortError') {
+                    close();
+                }
+            });
+    };
+
+    input.addEventListener('input', () => {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(refresh, 180);
+    });
+
+    form.addEventListener('change', (event) => {
+        if (event.target.name === 'city') {
+            refresh();
+        }
+    });
+
+    input.addEventListener('keydown', (event) => {
+        const items = [...panel.querySelectorAll('[data-suggest-item]')];
+
+        if (event.key === 'Escape') {
+            close();
+            return;
+        }
+
+        if (panel.hidden || items.length === 0) {
+            return;
+        }
+
+        const current = items.findIndex((item) => item.dataset.active === 'true');
+
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            const next = event.key === 'ArrowDown' ? current + 1 : current - 1;
+            const index = (next + items.length) % items.length;
+            activate(items, index);
+            items[index].scrollIntoView({ block: 'nearest' });
+        }
+
+        if (event.key === 'Enter' && current >= 0) {
+            event.preventDefault();
+            window.location.href = items[current].href;
+        }
+    });
+
+    panel.addEventListener('mousedown', (event) => {
+        event.preventDefault();
+    });
+
+    document.addEventListener('click', (event) => {
+        if (!form.contains(event.target)) {
+            close();
+        }
+    });
+});
+
+const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.content || '';
+
+const setBagCount = (name, count) => {
+    document.querySelectorAll(`[data-bag-count="${name}"]`).forEach((badge) => {
+        badge.textContent = String(count);
+        badge.hidden = count < 1;
+    });
+};
+
+const setFavorited = (adId, favorited) => {
+    document.querySelectorAll(`[data-favorite-form][data-ad-id="${adId}"]`).forEach((form) => {
+        const button = form.querySelector('button');
+
+        if (!button) {
+            return;
+        }
+
+        button.setAttribute('aria-pressed', favorited ? 'true' : 'false');
+        button.setAttribute('aria-label', favorited ? 'Премахни от любими' : 'Добави в любими');
+        button.classList.toggle('text-paper', favorited);
+        button.classList.toggle('text-muted', !favorited);
+        form.querySelector('svg')?.setAttribute('fill', favorited ? 'currentColor' : 'none');
+        const label = form.querySelector('[data-favorite-label]');
+
+        if (label) {
+            label.textContent = favorited ? 'Запазено' : 'Запази';
+        }
+    });
+};
+
+const bagDrawer = (name) => document.querySelector(`[data-drawer="${name}"]`);
+
+const loadBagDrawer = async (name) => {
+    const drawer = bagDrawer(name);
+    const body = drawer?.querySelector('[data-drawer-body]');
+
+    if (!drawer || !body) {
+        return;
+    }
+
+    const response = await fetch(drawer.dataset.url, { headers: { Accept: 'text/html' } });
+    body.innerHTML = response.ok
+        ? await response.text()
+        : '<p class="text-sm text-muted">Неуспешно зареждане.</p>';
+};
+
+const closeBagDrawers = () => {
+    document.querySelectorAll('[data-drawer]').forEach((drawer) => {
+        drawer.hidden = true;
+    });
+    document.querySelectorAll('[data-open-drawer]').forEach((button) => {
+        button.setAttribute('aria-expanded', 'false');
+    });
+    document.body.classList.remove('overflow-hidden');
+};
+
+const openBagDrawer = async (name) => {
+    document.querySelectorAll('[data-drawer]').forEach((drawer) => {
+        const open = drawer.dataset.drawer === name;
+        drawer.hidden = !open;
+
+        if (!open) {
+            return;
+        }
+
+        const note = drawer.querySelector('[data-drawer-note]');
+
+        if (note) {
+            note.hidden = true;
+            note.textContent = '';
+        }
+    });
+    document.querySelectorAll('[data-open-drawer]').forEach((button) => {
+        button.setAttribute('aria-expanded', button.dataset.openDrawer === name ? 'true' : 'false');
+    });
+    document.body.classList.add('overflow-hidden');
+    await loadBagDrawer(name);
+};
+
+document.addEventListener('click', (event) => {
+    const opener = event.target.closest('[data-open-drawer]');
+
+    if (opener) {
+        const name = opener.dataset.openDrawer;
+        const drawer = bagDrawer(name);
+
+        if (drawer && !drawer.hidden) {
+            closeBagDrawers();
+        } else {
+            openBagDrawer(name);
+        }
+
+        return;
+    }
+
+    if (event.target.closest('[data-drawer-close]')) {
+        closeBagDrawers();
+    }
+});
+
+document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+        closeBagDrawers();
+    }
+});
+
+document.addEventListener('submit', async (event) => {
+    const form = event.target.closest('[data-favorite-form], [data-compare-form], [data-compare-clear]');
+
+    if (!form) {
+        return;
+    }
+
+    event.preventDefault();
+
+    const response = await fetch(form.action, {
+        method: 'POST',
+        headers: {
+            Accept: 'application/json',
+            'X-CSRF-TOKEN': form.querySelector('[name="_token"]')?.value || csrfToken(),
+        },
+    });
+
+    if (!response.ok) {
+        return;
+    }
+
+    const data = await response.json();
+
+    if (form.hasAttribute('data-favorite-form')) {
+        setFavorited(form.dataset.adId, Boolean(data.favorited));
+        setBagCount('favorites', data.count);
+    } else {
+        setBagCount('compare', data.count);
+    }
+
+    const note = (form.closest('[data-drawer]') || document.querySelector('[data-drawer]:not([hidden])'))?.querySelector('[data-drawer-note]');
+
+    if (note) {
+        note.hidden = !data.message;
+        note.textContent = data.message || '';
+    }
+
+    if (!data.message) {
+        const open = document.querySelector('[data-drawer]:not([hidden])');
+
+        if (open) {
+            await loadBagDrawer(open.dataset.drawer);
+        }
+    }
+});
+
+const chatAnchor = document.querySelector('[data-chat-anchor]');
+
+if (chatAnchor) {
+    const panel = chatAnchor.querySelector('[data-chat-start]');
+    const toggle = chatAnchor.querySelector('[data-chat-open]');
+
+    const fitPanel = () => {
+        const space = Math.max(160, toggle.getBoundingClientRect().top - 16);
+        panel.style.maxHeight = `${space}px`;
+    };
+
+    const setOpen = (open) => {
+        panel.hidden = !open;
+        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+
+        if (open) {
+            fitPanel();
+        }
+    };
+
+    toggle.addEventListener('click', () => setOpen(panel.hidden));
+    panel.querySelector('[data-chat-close]')?.addEventListener('click', () => setOpen(false));
+
+    document.addEventListener('click', (event) => {
+        if (!chatAnchor.contains(event.target)) {
+            setOpen(false);
+        }
+    });
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+            setOpen(false);
+        }
+    });
+    window.addEventListener('resize', () => {
+        if (!panel.hidden) {
+            fitPanel();
+        }
+    });
+    window.addEventListener('scroll', () => {
+        if (!panel.hidden) {
+            fitPanel();
+        }
+    }, { passive: true });
+
+    if (!panel.hidden) {
+        fitPanel();
+    }
+}
+
+const chatForm = document.querySelector('[data-chat-form]');
+const chatLog = document.querySelector('[data-chat-log]');
+
+if (chatForm) {
+    const field = chatForm.querySelector('[data-chat-body]');
+    const files = chatForm.querySelector('[data-chat-files]');
+    const preview = chatForm.querySelector('[data-chat-files-preview]');
+    const emojiPanel = chatForm.querySelector('[data-emoji-panel]');
+    let previewUrls = [];
+
+    const insertAtCursor = (text) => {
+        const start = field.selectionStart ?? field.value.length;
+        const end = field.selectionEnd ?? field.value.length;
+        field.value = field.value.slice(0, start) + text + field.value.slice(end);
+        const next = start + text.length;
+        field.setSelectionRange(next, next);
+        field.focus();
+    };
+
+    const clearPreview = () => {
+        previewUrls.forEach((url) => URL.revokeObjectURL(url));
+        previewUrls = [];
+        preview?.replaceChildren();
+        preview?.classList.add('hidden');
+    };
+
+    chatForm.querySelector('[data-emoji-toggle]')?.addEventListener('click', () => {
+        emojiPanel.hidden = !emojiPanel.hidden;
+    });
+    chatForm.querySelectorAll('[data-emoji]').forEach((button) => {
+        button.addEventListener('click', () => insertAtCursor(button.dataset.emoji));
+    });
+    chatForm.querySelector('[data-attach]')?.addEventListener('click', () => files?.click());
+    files?.addEventListener('change', () => {
+        clearPreview();
+        [...files.files].forEach((file) => {
+            if (file.type.startsWith('image/')) {
+                const image = document.createElement('img');
+                const url = URL.createObjectURL(file);
+                previewUrls.push(url);
+                image.src = url;
+                image.alt = '';
+                image.className = 'h-16 w-16 shrink-0 rounded-xl object-cover';
+                preview?.append(image);
+
+                return;
+            }
+
+            const chip = document.createElement('span');
+            chip.className = 'shrink-0 rounded-xl bg-panel px-3 py-2 text-xs text-muted';
+            chip.textContent = file.name;
+            preview?.append(chip);
+        });
+        preview?.classList.toggle('hidden', !files.files.length);
+    });
+
+    chatForm.addEventListener('submit', async (event) => {
+        if (!chatLog || typeof chatLog._obyaviSend !== 'function') {
+            return;
+        }
+
+        event.preventDefault();
+        await chatLog._obyaviSend();
+    });
+
+    chatForm._obyaviClear = () => {
+        field.value = '';
+        if (files) {
+            files.value = '';
+        }
+        clearPreview();
+        emojiPanel.hidden = true;
+        field.focus();
+    };
+}
+
+if (chatLog) {
+    const paintBadge = (count) => {
+        document.querySelectorAll('[data-unread-count]').forEach((badge) => {
+            const total = Number(count) || 0;
+            badge.hidden = total < 1;
+            badge.textContent = total > 99 ? '99+' : String(total);
+        });
+    };
+
+    const nearBottom = () => chatLog.scrollHeight - chatLog.scrollTop - chatLog.clientHeight < 140;
+
+    const placeInLog = (node) => {
+        const seen = chatLog.querySelector('[data-chat-seen]');
+
+        if (seen) {
+            seen.before(node);
+        } else {
+            chatLog.append(node);
+        }
+    };
+
+    const appendMessage = (message, forceScroll = false) => {
+        if (chatLog.querySelector(`[data-message="${message.id}"]`)) {
+            return;
+        }
+
+        chatLog.querySelector(':scope > p:not([data-chat-day]):not([data-chat-seen])')?.remove();
+
+        const stick = forceScroll || nearBottom();
+        let addedDay = false;
+
+        if (message.dayKey && !chatLog.querySelector(`[data-chat-day="${CSS.escape(String(message.dayKey))}"]`)) {
+            const day = document.createElement('p');
+            day.dataset.chatDay = String(message.dayKey);
+            day.className = 'py-3 text-center text-xs text-muted';
+            day.textContent = message.day || '';
+            placeInLog(day);
+            addedDay = true;
+        }
+
+        const mine = message.mine ? '1' : '0';
+        const seen = chatLog.querySelector('[data-chat-seen]');
+        const previous = seen ? seen.previousElementSibling : chatLog.lastElementChild;
+        const grouped = !addedDay && previous?.dataset.message && previous.dataset.mine === mine;
+
+        const row = document.createElement('div');
+        row.dataset.message = String(message.id);
+        row.dataset.mine = mine;
+        row.className = `flex ${message.mine ? 'justify-end' : 'justify-start'} ${grouped ? 'mt-0.5' : (addedDay ? '' : 'mt-3')}`;
+
+        const stack = document.createElement('div');
+        stack.className = `flex max-w-[80%] flex-col ${message.mine ? 'items-end' : 'items-start'}`;
+
+        const bubble = document.createElement('div');
+        bubble.className = `rounded-[1.25rem] px-3.5 py-2 text-sm ${message.mine ? 'bg-paper text-ink' : 'bg-panel'}`;
+
+        if (message.text) {
+            const text = document.createElement('p');
+            text.className = 'whitespace-pre-wrap';
+            text.textContent = message.text;
+            bubble.append(text);
+        }
+
+        (message.attachments || []).forEach((file) => {
+            if (file.kind === 'video') {
+                const video = document.createElement('video');
+                video.controls = true;
+                video.preload = 'metadata';
+                video.className = 'mt-2 max-h-64 w-full rounded-lg';
+                video.src = file.url;
+                bubble.append(video);
+
+                return;
+            }
+
+            const link = document.createElement('a');
+            link.href = file.url;
+            link.className = 'mt-2 block';
+            const image = document.createElement('img');
+            image.src = file.url;
+            image.alt = file.name || '';
+            image.className = 'max-h-64 rounded-lg object-cover';
+            link.append(image);
+            bubble.append(link);
+        });
+
+        stack.append(bubble);
+        row.append(stack);
+        placeInLog(row);
+        chatLog.dataset.chatAfter = String(message.id);
+
+        if (stick) {
+            chatLog.scrollTop = chatLog.scrollHeight;
+        }
+    };
+
+    const touchThread = (message) => {
+        const row = document.querySelector(`[data-chat-thread="${chatLog.dataset.chatThread}"]`);
+
+        if (!row || !message) {
+            return;
+        }
+
+        const preview = row.querySelector('[data-chat-preview]');
+        const attachment = message.attachments?.[0];
+        const text = (message.text || '').trim();
+
+        if (preview) {
+            preview.textContent = text || (attachment?.kind === 'video' ? 'Видео' : (attachment ? 'Снимка' : ''));
+        }
+
+        const sent = row.querySelector('[data-chat-sent]');
+
+        if (sent) {
+            sent.textContent = message.ago || 'сега';
+        }
+
+        row.parentElement?.prepend(row);
+    };
+
+    const paintPresence = (label) => {
+        const presence = document.querySelector('[data-chat-presence]');
+
+        if (presence) {
+            presence.textContent = label || '';
+            presence.hidden = !label;
+        }
+
+        const head = document.querySelector('[data-chat-head]');
+
+        if (head) {
+            let dot = head.querySelector('[data-chat-online]');
+
+            if (label === 'онлайн') {
+                if (!dot) {
+                    dot = document.createElement('span');
+                    dot.dataset.chatOnline = '';
+                    head.append(dot);
+                }
+            } else {
+                dot?.remove();
+            }
+        }
+
+        const row = document.querySelector(`[data-chat-thread="${chatLog.dataset.chatThread}"] [data-chat-list-presence]`);
+
+        if (row) {
+            row.textContent = label || '';
+            row.hidden = !label;
+        }
+    };
+
+    const paintSeen = (label) => {
+        const seen = chatLog.querySelector('[data-chat-seen]');
+
+        if (!seen) {
+            return;
+        }
+
+        seen.textContent = label || '';
+        seen.hidden = !label;
+        chatLog.append(seen);
+
+        if (label && nearBottom()) {
+            chatLog.scrollTop = chatLog.scrollHeight;
+        }
+    };
+
+    const lockChat = () => {
+        if (document.querySelector('[data-chat-locked]')) {
+            return;
+        }
+
+        chatForm?.remove();
+        const locked = document.createElement('input');
+        locked.disabled = true;
+        locked.placeholder = 'Обявата вече е продадена.';
+        locked.className = 'h-11 w-full rounded-full border border-line bg-panel px-4 text-sm';
+        locked.dataset.chatLocked = '';
+        (document.querySelector('[data-chat-compose]') || chatLog).append(locked);
+    };
+
+    const showError = (text) => {
+        const error = chatForm?.querySelector('[data-chat-error]');
+
+        if (!error) {
+            return;
+        }
+
+        error.textContent = text || '';
+        error.classList.toggle('hidden', !text);
+    };
+
+    const pull = async () => {
+        if (document.hidden || !chatLog.dataset.chatUrl) {
+            return;
+        }
+
+        const response = await fetch(`${chatLog.dataset.chatUrl}?after=${chatLog.dataset.chatAfter || 0}`, {
+            headers: { Accept: 'application/json' },
+        });
+
+        if (!response.ok) {
+            return;
+        }
+
+        const data = await response.json();
+        (data.messages || []).forEach((message) => {
+            appendMessage(message);
+            touchThread(message);
+        });
+
+        if ('presence' in data) {
+            paintPresence(data.presence);
+        }
+
+        if ('seen' in data) {
+            paintSeen(data.seen);
+        }
+
+        if (typeof data.unread !== 'undefined') {
+            paintBadge(data.unread);
+        }
+
+        if (data.closed) {
+            lockChat();
+        }
+    };
+
+    chatLog._obyaviSend = async () => {
+        const field = chatForm.querySelector('[data-chat-body]');
+        const files = chatForm.querySelector('[data-chat-files]');
+        const submit = chatForm.querySelector('[type="submit"]');
+        const text = field.value.trim();
+
+        if (!text && !(files?.files.length)) {
+            return;
+        }
+
+        submit.disabled = true;
+        showError('');
+
+        try {
+            const response = await fetch(chatForm.action, {
+                method: 'POST',
+                body: new FormData(chatForm),
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            });
+
+            if (response.status === 422) {
+                const payload = await response.json().catch(() => ({}));
+                const message = payload.errors?.body?.[0] || payload.errors?.attachments?.[0] || payload.message || '';
+
+                if (String(message).includes('продадена')) {
+                    lockChat();
+                } else {
+                    showError(message);
+                }
+
+                return;
+            }
+
+            if (!response.ok) {
+                showError('Съобщението не беше изпратено.');
+
+                return;
+            }
+
+            const data = await response.json();
+
+            if (data.message) {
+                appendMessage(data.message, true);
+                touchThread(data.message);
+            }
+
+            chatForm._obyaviClear?.();
+            showError('');
+
+            if ('presence' in data) {
+                paintPresence(data.presence);
+            }
+
+            if ('seen' in data) {
+                paintSeen(data.seen);
+            }
+
+            if (data.closed) {
+                lockChat();
+            }
+        } catch {
+            showError('Съобщението не беше изпратено.');
+        } finally {
+            if (submit.isConnected) {
+                submit.disabled = false;
+            }
+        }
+    };
+
+    chatLog.scrollTop = chatLog.scrollHeight;
+    window.setInterval(() => {
+        pull().catch(() => {});
+    }, 4000);
+}

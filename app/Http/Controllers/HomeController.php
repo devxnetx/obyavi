@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Ad;
 use App\Models\Category;
 use App\Models\City;
 use Illuminate\View\View;
@@ -17,7 +16,6 @@ class HomeController extends Controller
         return view('home', [
             'categories' => $categories,
             'cities' => City::query()->orderBy('sort')->get(),
-            'ads' => Ad::query()->published()->withCard()->latest('published_at')->limit(8)->get(),
         ]);
     }
 }

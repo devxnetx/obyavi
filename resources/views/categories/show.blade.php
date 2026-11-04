@@ -6,12 +6,19 @@
     $subcategories = $category->children->isNotEmpty()
         ? $category->children
         : ($category->parent->children ?? collect());
+    $locationQuery = array_filter(
+        request()->only('cities'),
+        fn ($value) => $value !== null && $value !== '' && $value !== [],
+    );
+    $withLocation = function ($item) use ($locationQuery) {
+        return route('categories.show', array_merge(['category' => $item], $locationQuery));
+    };
 @endphp
 
 @section('content')
     <div class="mx-auto w-full max-w-6xl px-4 py-8">
         @if($category->parent)
-            <a href="{{ route('categories.show', $category->parent) }}" class="text-sm text-muted transition hover:text-paper">{{ $category->parent->name }}</a>
+            <a href="{{ $withLocation($category->parent) }}" class="text-sm text-muted transition hover:text-paper">{{ $category->parent->name }}</a>
         @endif
 
         <h1 class="mt-2 text-3xl font-medium tracking-tight">{{ $category->name }}</h1>
@@ -20,13 +27,13 @@
             <nav class="mt-4 flex flex-wrap gap-2" aria-label="Подкатегории">
                 @foreach($subcategories as $child)
                     <a
-                        href="{{ route('categories.show', $child) }}"
+                        href="{{ $withLocation($child) }}"
                         data-subcategory
                         data-count="{{ $child->ads_count ?? 0 }}"
                         @class([
                             'inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition',
                             'border-paper bg-paper text-ink' => $child->is($category),
-                            'border-line text-paper hover:border-paper' => ! $child->is($category),
+                            'border-line bg-card text-paper hover:border-paper' => ! $child->is($category),
                         ])
                     >
                         <span>{{ $child->name }}</span>
@@ -45,7 +52,7 @@
                             document.currentScript.parentElement.open = true;
                         }
                     </script>
-                <form id="listing-filters" method="get" data-filters class="space-y-5">
+                <form id="listing-filters" method="get" data-filters class="space-y-5 rounded-2xl border border-line bg-card p-4">
                     <div>
                         <p class="mb-2 flex items-center gap-1.5 text-sm font-medium"><x-icon name="coin" class="h-4 w-4 text-muted" /> Цена, €</p>
                         <div class="grid grid-cols-2 gap-2">

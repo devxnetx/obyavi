@@ -24,25 +24,56 @@ class ClassifiedsTest extends TestCase
         $this->seed();
     }
 
-    public function test_home_shows_categories_and_latest_ads(): void
+    public function test_home_shows_categories_without_ads(): void
     {
         $this->get('/')
             ->assertOk()
             ->assertSee('obyavi')
             ->assertSee('Автомобили')
             ->assertSee('Имоти')
-            ->assertSee('iPhone 13, 128 GB')
-            ->assertSee('images/ads/iphone.jpg', false)
+            ->assertSee('Начало')
+            ->assertSee(route('home'), false)
+            ->assertSee('Нови обяви')
+            ->assertSee(route('ads.latest'), false)
             ->assertSee('Цяла България')
             ->assertSee('data-search-city', false)
             ->assertSee('name="city"', false)
             ->assertSee('data-home-category', false)
             ->assertSee('Леки автомобили')
             ->assertSee('Офиси')
+            ->assertSee('Виж всички категории')
+            ->assertSee('Дом и градина')
+            ->assertSee('bulgaria-map', false)
+            ->assertSee('hidden w-full max-w-6xl px-4 pb-16 md:block', false)
             ->assertDontSee('aspect-square', false)
             ->assertDontSee('Парцели')
             ->assertSee('data-theme-toggle', false)
+            ->assertSee('role="switch"', false)
+            ->assertSee('class="dark"', false)
+            ->assertSee("obyavi-theme') === 'light'", false)
+            ->assertDontSee('>Тъмна<', false)
+            ->assertSee('Вход')
+            ->assertDontSee('Регистрация')
+            ->assertDontSee('data-account-menu', false)
+            ->assertDontSee('iPhone 13, 128 GB')
             ->assertDontSee('Opel Corsa, дълго карана');
+
+        $this->assertSame(5, substr_count($this->get('/')->getContent(), 'data-home-category'));
+    }
+
+    public function test_latest_ads_page_lists_newest_first(): void
+    {
+        $this->get(route('ads.latest'))
+            ->assertOk()
+            ->assertSee('Нови обяви')
+            ->assertSee('iPhone 13, 128 GB')
+            ->assertSee('images/ads/iphone.jpg', false)
+            ->assertDontSee('Opel Corsa, дълго карана');
+
+        $this->get(route('ads.latest', ['page' => 2]))
+            ->assertOk()
+            ->assertSee('Opel Corsa, дълго карана')
+            ->assertDontSee('iPhone 13, 128 GB');
     }
 
     public function test_car_category_inherits_the_parent_condition(): void
@@ -152,26 +183,6 @@ class ClassifiedsTest extends TestCase
             ->assertSee('data-count="9"', false);
     }
 
-    public function test_a_guest_favorite_goes_to_login_and_a_user_can_toggle_it(): void
-    {
-        $ad = Ad::query()->where('title', 'iPhone 13, 128 GB')->firstOrFail();
-
-        $this->post(route('ads.favorite', $ad))->assertRedirect('/login');
-        $this->assertDatabaseCount('favorites', 0);
-
-        $user = User::factory()->create();
-
-        $this->actingAs($user)->post(route('ads.favorite', $ad))->assertRedirect();
-        $this->assertDatabaseHas('favorites', ['user_id' => $user->id, 'ad_id' => $ad->id]);
-
-        $this->actingAs($user)->get('/')
-            ->assertOk()
-            ->assertSee('Премахни от любими', false);
-
-        $this->actingAs($user)->post(route('ads.favorite', $ad))->assertRedirect();
-        $this->assertDatabaseMissing('favorites', ['user_id' => $user->id, 'ad_id' => $ad->id]);
-    }
-
     public function test_ad_page_puts_the_seller_under_the_summary(): void
     {
         $ad = Ad::query()->where('title', 'BMW 320d, 2016, автоматик')->firstOrFail();
@@ -183,7 +194,9 @@ class ClassifiedsTest extends TestCase
         $page->assertOk()
             ->assertSee('data-ad-summary', false)
             ->assertSee('data-seller-card', false)
-            ->assertSee('За продавача')
+            ->assertDontSee('За продавача')
+            ->assertDontSee('Виж профила')
+            ->assertDontSee('Характеристики')
             ->assertSee($seller->name)
             ->assertSee('В obyavi от '.$since, false)
             ->assertSee($count.' обяви', false)
@@ -206,6 +219,8 @@ class ClassifiedsTest extends TestCase
 
         $html = $page->getContent();
         $this->assertGreaterThan(strpos($html, 'data-ad-summary'), strpos($html, 'data-seller-card'));
+        $sellerEnd = strpos($html, '</section>', strpos($html, 'data-seller-card'));
+        $this->assertGreaterThan($sellerEnd, strpos($html, 'data-phone'));
 
         $more = Str::after($html, 'data-seller-ads');
         $this->assertStringContainsString('iPhone 13, 128 GB', $more);
@@ -325,6 +340,124 @@ class ClassifiedsTest extends TestCase
             ->assertSee('tel:+359888111222', false);
 
         $this->assertSame('0888111222', $user->fresh()->phone);
+    }
+
+    public function test_publish_form_is_a_three_step_wizard(): void
+    {
+        $user = User::factory()->create(['phone' => '0888111222']);
+
+        $this->actingAs($user)->get('/publikuvai')
+            ->assertOk()
+            ->assertSee('data-step="1"', false)
+            ->assertSee('data-step="2"', false)
+            ->assertSee('data-step="3"', false)
+            ->assertSee('data-initial-step="1"', false)
+            ->assertSee('data-drop', false)
+            ->assertSee('data-editor', false)
+            ->assertSee('data-publish-overlay', false)
+            ->assertSee('grid-cols-[minmax(0,1fr)_8.5rem]', false)
+            ->assertSee('grid-cols-2', false)
+            ->assertSee('value="0888 111 222"', false)
+            ->assertSee('Запазва се в профила и се попълва при следващите обяви.')
+            ->assertSee('Обявата се създава')
+            ->assertSee('Пуснете снимките тук')
+            ->assertSee('<option value="">Изберете</option>', false);
+    }
+
+    public function test_publish_wizard_returns_to_the_failing_step(): void
+    {
+        $user = User::factory()->create();
+        $city = City::query()->where('slug', 'varna')->firstOrFail();
+        $fields = Category::query()->where('slug', 'telefoni')->firstOrFail()->effectiveAttributes();
+        $values = [];
+
+        foreach (['condition' => 'Нов', 'brand' => 'Samsung', 'storage' => '256 GB', 'ram' => '8 GB'] as $key => $label) {
+            $values[$key] = $fields->firstWhere('key', $key)->options->firstWhere('label', $label)->id;
+        }
+
+        $this->actingAs($user)->from('/publikuvai')->post('/publikuvai', [
+            'category' => 'telefoni',
+            'city_id' => $city->id,
+            'title' => 'Телефон без текст',
+            'description' => '<p><br></p>',
+            'phone' => '0888 111 222',
+            'price' => 10,
+            'values' => $values,
+        ])->assertRedirect('/publikuvai')->assertSessionHasErrors('description');
+
+        $this->withCookie(config('session.cookie'), session()->getId())
+            ->get('/publikuvai')
+            ->assertOk()
+            ->assertSee('data-initial-step="2"', false)
+            ->assertSee('Въведете описание.');
+
+        unset($values['ram']);
+
+        $this->from('/publikuvai')->post('/publikuvai', [
+            'category' => 'telefoni',
+            'city_id' => $city->id,
+            'title' => 'Телефон без памет',
+            'description' => 'Пълен комплект.',
+            'phone' => '0888 111 222',
+            'price' => 10,
+            'values' => $values,
+        ])->assertRedirect('/publikuvai')->assertSessionHasErrors('values.ram');
+
+        $this->withCookie(config('session.cookie'), session()->getId())
+            ->get('/publikuvai')
+            ->assertOk()
+            ->assertSee('data-initial-step="3"', false)
+            ->assertSee('Попълнете RAM.');
+    }
+
+    public function test_rich_description_is_stored_without_scripts(): void
+    {
+        Storage::fake('public');
+        $clean = Ad::cleanDescription('<p>Обадете се <strong>днес</strong>.</p><script>alert(1)</script><div>втори ред</div>');
+        $this->assertStringContainsString('<strong>днес</strong>', $clean);
+        $this->assertStringContainsString('<p>втори ред</p>', $clean);
+        $this->assertStringNotContainsString('alert', $clean);
+        $this->assertStringNotContainsString('script', strtolower($clean));
+        $this->assertSame('', Ad::plainText('<p><br></p>'));
+        $this->assertSame('Сервизна история', Ad::cleanDescription('Сервизна история'));
+
+        $link = Ad::cleanDescription('<a href="javascript:alert(1)">текст</a><a href="https://obyavi.test">сайт</a>');
+        $this->assertStringNotContainsString('javascript', strtolower($link));
+        $this->assertStringContainsString('href="https://obyavi.test"', $link);
+        $this->assertStringContainsString('rel="noopener noreferrer"', $link);
+
+        $user = User::factory()->create();
+        $city = City::query()->where('slug', 'varna')->firstOrFail();
+        $fields = Category::query()->where('slug', 'telefoni')->firstOrFail()->effectiveAttributes();
+        $values = [];
+
+        foreach (['condition' => 'Нов', 'brand' => 'Samsung', 'storage' => '256 GB', 'ram' => '8 GB'] as $key => $label) {
+            $values[$key] = $fields->firstWhere('key', $key)->options->firstWhere('label', $label)->id;
+        }
+
+        $response = $this->actingAs($user)->post('/publikuvai', [
+            'category' => 'telefoni',
+            'city_id' => $city->id,
+            'title' => 'Телефон с оформление',
+            'description' => '<p>Обадете се <strong>днес</strong>.</p><script>alert(1)</script>',
+            'phone' => '0888 111 222',
+            'price' => 700,
+            'values' => $values,
+        ]);
+
+        $response->assertRedirect();
+        $ad = Ad::query()->where('title', 'Телефон с оформление')->firstOrFail();
+        $this->assertStringContainsString('<strong>днес</strong>', $ad->description);
+        $this->assertStringNotContainsString('alert', $ad->description);
+
+        $this->get($response->headers->get('Location'))
+            ->assertOk()
+            ->assertSee('<strong>днес</strong>', false)
+            ->assertDontSee('alert(1)', false);
+
+        $this->getJson('/api/browse/ads/'.$ad->slug)
+            ->assertOk()
+            ->assertJsonPath('description', 'Обадете се днес.');
     }
 
     public function test_parent_car_filters_use_brand_once_and_model_as_multi_select(): void
@@ -479,6 +612,13 @@ class ClassifiedsTest extends TestCase
             ->assertSee('n[floor][min]', false);
 
         $this->get('/kategoriya/partzeli')->assertOk()->assertSee('Предназначение');
+        $this->get('/kategoriya/kompyutri-i-periferiya')
+            ->assertOk()
+            ->assertSee('RAM памет')
+            ->assertSee('Дискове')
+            ->assertSee('Мишки');
+        $this->get('/kategoriya/ram-pamet')->assertOk()->assertSee('DDR5');
+        $this->get('/kategoriya/mishki')->assertOk()->assertSee('Геймърска');
         $this->get('/kategoriya/laptopi')->assertOk()->assertSee('Диагонал');
         $this->get('/kategoriya/tableti')->assertOk()->assertSee('RAM')->assertSee('Диагонал');
         $this->get('/kategoriya/zhivotni')->assertOk()->assertSee('Пол')->assertSee('Възраст');
@@ -495,5 +635,31 @@ class ClassifiedsTest extends TestCase
 
         $bike = Category::query()->where('slug', 'velosipedi')->firstOrFail();
         $this->assertFalse($bike->effectiveAttributes()->firstWhere('key', 'wheel')->is_required);
+    }
+
+    public function test_signed_in_name_opens_an_account_menu_before_compare(): void
+    {
+        $user = User::query()->where('email', 'demo@obyavi.test')->firstOrFail();
+
+        $html = $this->actingAs($user)->get('/')
+            ->assertOk()
+            ->assertSee('data-account-menu', false)
+            ->assertSee('Виж профила')
+            ->assertSee('Обяви')
+            ->assertSee('Търсения')
+            ->assertSee('Известия')
+            ->assertSee('Изход')
+            ->getContent();
+
+        $navStart = strpos($html, '<nav');
+        $nav = substr($html, $navStart, strpos($html, '</nav>', $navStart) - $navStart);
+        $this->assertStringNotContainsString('Изход', $nav);
+        $this->assertStringNotContainsString('Виж профила', $nav);
+        $this->assertStringNotContainsString('>Профил<', $nav);
+
+        $menuAt = strpos($html, 'data-account-menu');
+        $menu = substr($html, $menuAt, strpos($html, 'data-open-drawer="compare"') - $menuAt);
+        $this->assertLessThan(strpos($menu, 'h-7 w-7'), strpos($menu, $user->name));
+        $this->assertLessThan(strpos($html, 'data-open-drawer="compare"'), $menuAt);
     }
 }

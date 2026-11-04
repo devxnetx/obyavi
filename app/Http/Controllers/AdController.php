@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\Ad;
 use App\Models\Category;
 use App\Models\City;
+use App\Models\Conversation;
 use App\Services\AdPublisher;
+use App\Services\Conversations;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -49,25 +51,27 @@ class AdController extends Controller
             ->limit(4)
             ->get();
 
+        $conversation = null;
+
+        if (auth()->check() && auth()->id() !== $ad->user_id) {
+            $conversation = Conversation::query()
+                ->where('ad_id', $ad->id)
+                ->where('buyer_id', auth()->id())
+                ->first();
+        }
+
         return view('ads.show', [
             'ad' => $ad,
             'sellerAds' => $sellerAds,
+            'conversation' => $conversation,
         ]);
     }
 
-    public function favorite(Request $request, Ad $ad): RedirectResponse
+    public function sold(Request $request, Ad $ad, Conversations $conversations): RedirectResponse
     {
-        $user = $request->user();
+        $conversations->markSold($request->user(), $ad);
 
-        if ($user === null) {
-            return redirect()->route('login');
-        }
-
-        abort_unless($ad->published_at, 404);
-
-        $user->favorites()->toggle($ad->id);
-
-        return back();
+        return back()->with('status', 'Обявата е маркирана като продадена. Разговорите по нея са затворени.');
     }
 
     public function create(): View
