@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Models\Ad;
 use App\Models\AdAttributeValue;
+use App\Models\Attribute;
 use App\Models\AttributeOption;
 use App\Models\Category;
+use App\Models\City;
 use App\Support\BulgarianAlternate;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -19,25 +21,37 @@ class CatalogSearch
     public function suggest(string $term, ?int $cityId): array
     {
         $term = trim($term);
+        $city = $cityId ? City::query()->find($cityId) : null;
+        $suffix = $city ? ' в '.$city->name : '';
         $moreUrl = route('search', array_filter([
             'q' => $term,
-            'city' => $cityId,
+            'city' => $city?->id,
         ]));
+        $search = $term === '' ? null : [
+            'name' => 'Търси '.$term.$suffix,
+            'url' => $moreUrl,
+            'count' => 0,
+        ];
 
-        if (mb_strlen($term) < 2 || array_filter(BulgarianAlternate::keys($term), fn (string $key) => strlen($key) >= 2) === []) {
-            return $this->empty($moreUrl);
+        if (mb_strlen($term) < 1 || array_filter(BulgarianAlternate::keys($term), fn (string $key) => strlen($key) >= 1) === []) {
+            return $this->empty($moreUrl, $search);
         }
 
         $options = $this->matchingOptions($term);
-        $categories = $this->categoryRows($term, $cityId, $options);
-        $adIds = $this->matchingAdIds($term, $cityId, $options->pluck('id'));
-        $preview = $this->previewAds($adIds);
+        $categories = $this->categoryRows($term, $city?->id, $options, $suffix);
+        $adIds = $this->matchingAdIds($term, $city?->id, $options->pluck('id'));
+        $preview = $this->previewAds($adIds, $suffix);
+
+        if ($search) {
+            $search['count'] = count($adIds);
+        }
 
         return [
+            'search' => $search,
             'categories' => $categories,
             'ads' => $preview,
             'total' => count($adIds),
-            'more' => count($adIds) > 0 ? $this->moreLabel(count($adIds)) : null,
+            'more' => count($adIds) > 0 ? $this->moreLabel(count($adIds)).$suffix : null,
             'more_url' => $moreUrl,
         ];
     }
@@ -70,9 +84,10 @@ class CatalogSearch
             ->values();
     }
 
-    private function categoryRows(string $term, ?int $cityId, Collection $options): array
+    private function categoryRows(string $term, ?int $cityId, Collection $options, string $suffix): array
     {
         $rows = [];
+        $subtreeCounts = Category::publishedSubtreeCounts($cityId);
 
         foreach ($options as $option) {
             $attribute = $option->attribute;
@@ -83,6 +98,7 @@ class CatalogSearch
                 'sort' => [$category->sort, $attribute->sort, $option->sort],
                 'name' => $category->name.' '.mb_strtolower($attribute->name).' '.$label,
                 'detail' => null,
+                'option' => [$category, $attribute->key, $option->label],
                 'url' => route('categories.show', array_filter([
                     'category' => $category,
                     'f' => [$attribute->key => [$option->id]],
@@ -101,6 +117,7 @@ class CatalogSearch
                 'sort' => [$category->sort, 0, 0],
                 'name' => $category->name,
                 'detail' => null,
+                'count' => (int) ($subtreeCounts[$category->id] ?? 0),
                 'url' => route('categories.show', array_filter([
                     'category' => $category,
                     'cities' => $cityId ? [$cityId] : null,
@@ -112,11 +129,47 @@ class CatalogSearch
             return [$left['rank'], $left['sort']] <=> [$right['rank'], $right['sort']];
         });
 
-        return array_map(fn (array $row) => [
-            'name' => $row['name'],
-            'detail' => $row['detail'],
-            'url' => $row['url'],
-        ], array_slice($rows, 0, self::CATEGORY_LIMIT));
+        $optionCounts = [];
+
+        return array_map(function (array $row) use ($suffix, $cityId, &$optionCounts) {
+            if (isset($row['option'])) {
+                $cacheKey = $row['option'][0]->id.'|'.$row['option'][1].'|'.$row['option'][2];
+                $optionCounts[$cacheKey] ??= $this->optionResultCount($row['option'][0], $row['option'][1], $row['option'][2], $cityId);
+                $count = $optionCounts[$cacheKey];
+            } else {
+                $count = $row['count'];
+            }
+
+            return [
+                'name' => $row['name'].$suffix,
+                'detail' => $row['detail'],
+                'url' => $row['url'],
+                'count' => $count,
+            ];
+        }, array_slice($rows, 0, self::CATEGORY_LIMIT));
+    }
+
+    private function optionResultCount(Category $category, string $key, string $label, ?int $cityId): int
+    {
+        $categoryIds = array_unique(array_merge(
+            $category->lineage()->pluck('id')->all(),
+            $category->subtreeIds(),
+        ));
+        $attributeIds = Attribute::query()
+            ->whereIn('category_id', $categoryIds)
+            ->where('key', $key)
+            ->pluck('id');
+        $optionIds = AttributeOption::query()
+            ->whereIn('attribute_id', $attributeIds)
+            ->where('label', $label)
+            ->pluck('id');
+
+        return Ad::query()
+            ->published()
+            ->whereIn('category_id', $category->subtreeIds())
+            ->when($cityId, fn ($query) => $query->where('city_id', $cityId))
+            ->whereHas('values', fn ($values) => $values->whereIn('option_id', $optionIds->all() ?: [0]))
+            ->count();
     }
 
     private function matchingAdIds(string $term, ?int $cityId, Collection $optionIds): array
@@ -140,7 +193,7 @@ class CatalogSearch
             ->all();
     }
 
-    private function previewAds(array $ids): array
+    private function previewAds(array $ids, string $suffix): array
     {
         if ($ids === []) {
             return [];
@@ -155,8 +208,10 @@ class CatalogSearch
             ->get()
             ->sortBy(fn (Ad $ad) => $order[$ad->id] ?? 0)
             ->map(fn (Ad $ad) => [
-                'title' => $ad->title,
-                'meta' => trim($ad->priceLabel().($ad->city ? ' · '.$ad->city->name : ''), ' ·'),
+                'title' => $ad->title.$suffix,
+                'meta' => $suffix === ''
+                    ? trim($ad->priceLabel().($ad->city ? ' · '.$ad->city->name : ''), ' ·')
+                    : $ad->priceLabel(),
                 'url' => route('ads.show', $ad),
             ])
             ->values()
@@ -166,7 +221,7 @@ class CatalogSearch
     private function starts(string $label, string $term): bool
     {
         foreach (BulgarianAlternate::keys($term) as $needle) {
-            if (strlen($needle) < 2) {
+            if (strlen($needle) < 1) {
                 continue;
             }
 
@@ -187,9 +242,10 @@ class CatalogSearch
         return 'Покажи всички '.$total.' '.$word;
     }
 
-    private function empty(string $moreUrl): array
+    private function empty(string $moreUrl, ?array $search): array
     {
         return [
+            'search' => $search,
             'categories' => [],
             'ads' => [],
             'total' => 0,

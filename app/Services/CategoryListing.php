@@ -7,6 +7,7 @@ use App\Models\Attribute;
 use App\Models\AttributeOption;
 use App\Models\Category;
 use App\Models\City;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 class CategoryListing
@@ -79,6 +80,69 @@ class CategoryListing
             'priceMax' => $priceMax,
             'filtered' => $this->isFiltered($sort, $priceMin, $priceMax, $filters),
             'pills' => [],
+        ];
+    }
+
+    public function presentSearch(Builder $ads, array $input, ?int $barCityId): array
+    {
+        $sort = in_array($input['sort'] ?? '', self::SORTS, true) ? $input['sort'] : 'newest';
+        $priceMin = $this->nullableInt($input['price_min'] ?? null);
+        $priceMax = $this->nullableInt($input['price_max'] ?? null);
+        $cityIds = $this->ints($input['cities'] ?? []);
+
+        if ($cityIds === [] && $barCityId) {
+            $cityIds = [$barCityId];
+        }
+
+        $countsQuery = $ads->clone()->setEagerLoads([])->reorder()->toBase();
+        $countsQuery->columns = null;
+        $countsQuery->bindings['select'] = [];
+
+        if ($priceMin !== null) {
+            $countsQuery->where('price', '>=', $priceMin);
+        }
+
+        if ($priceMax !== null) {
+            $countsQuery->where('price', '<=', $priceMax);
+        }
+
+        $counts = $countsQuery
+            ->selectRaw('city_id, COUNT(*) as aggregate')
+            ->groupBy('city_id')
+            ->pluck('aggregate', 'city_id')
+            ->map(fn ($count) => (int) $count)
+            ->all();
+
+        $filters = [$this->locationFilter($counts, $cityIds)];
+
+        if ($cityIds !== []) {
+            $ads->whereIn('city_id', $cityIds);
+        }
+
+        if ($priceMin !== null) {
+            $ads->where('price', '>=', $priceMin);
+        }
+
+        if ($priceMax !== null) {
+            $ads->where('price', '<=', $priceMax);
+        }
+
+        $ads->reorder();
+
+        $sorted = match ($sort) {
+            'oldest' => $ads->oldest('published_at')->oldest('id'),
+            'price_asc' => $ads->orderByRaw('CASE WHEN price IS NULL THEN 1 ELSE 0 END')->orderBy('price')->oldest('id'),
+            'price_desc' => $ads->orderByRaw('CASE WHEN price IS NULL THEN 1 ELSE 0 END')->orderByDesc('price')->latest('id'),
+            default => $ads->latest('published_at')->latest('id'),
+        };
+
+        return [
+            'ads' => $sorted->paginate(12)->withQueryString(),
+            'filters' => $filters,
+            'sort' => $sort,
+            'priceMin' => $priceMin,
+            'priceMax' => $priceMax,
+            'pills' => $this->searchPills($filters, $priceMin, $priceMax, $barCityId),
         ];
     }
 
@@ -332,6 +396,53 @@ class CategoryListing
         }
 
         return $pills;
+    }
+
+    private function searchPills(array $filters, ?int $priceMin, ?int $priceMax, ?int $barCityId): array
+    {
+        $query = request()->query();
+        unset($query['page']);
+        $pills = [];
+
+        if ($priceMin !== null) {
+            $pills[] = [
+                'label' => 'Цена от '.$this->amount($priceMin).' €',
+                'url' => $this->searchUrl($this->without($query, 'price_min')),
+            ];
+        }
+
+        if ($priceMax !== null) {
+            $pills[] = [
+                'label' => 'Цена до '.$this->amount($priceMax).' €',
+                'url' => $this->searchUrl($this->without($query, 'price_max')),
+            ];
+        }
+
+        foreach ($filters as $filter) {
+            foreach ($filter['options'] as $option) {
+                if (! $option['selected']) {
+                    continue;
+                }
+
+                $next = $this->withoutOption($query, $filter, $option['id']);
+
+                if ($barCityId !== null && (int) $option['id'] === $barCityId) {
+                    unset($next['city']);
+                }
+
+                $pills[] = [
+                    'label' => $option['label'],
+                    'url' => $this->searchUrl($next),
+                ];
+            }
+        }
+
+        return $pills;
+    }
+
+    private function searchUrl(array $query): string
+    {
+        return route('search').($query === [] ? '' : '?'.http_build_query($query));
     }
 
     private function pill(Category $category, string $label, array $query): array

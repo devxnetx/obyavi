@@ -22,7 +22,7 @@ class BulgarianAlternate
 
     public static function matches(string $haystack, string $needle): bool
     {
-        $needles = array_filter(self::keys($needle), fn (string $key) => strlen($key) >= 2);
+        $needles = array_filter(self::keys($needle), fn (string $key) => strlen($key) >= 1);
 
         if ($needles === []) {
             return false;

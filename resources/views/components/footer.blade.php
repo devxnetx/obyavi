@@ -1,4 +1,4 @@
-<footer class="mt-auto">
+<footer class="mt-auto hidden md:block">
     <div class="mx-auto max-w-7xl px-4 py-12">
         <div class="flex flex-col items-center text-center">
             <a href="{{ route('home') }}" class="text-lg font-medium tracking-tight">obyavi</a>

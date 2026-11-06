@@ -13,8 +13,15 @@
             <p class="mt-2 text-sm text-muted">Изберете град. След това избирате категория.</p>
         @endif
 
+        @if($category)
+            <a href="{{ route('categories.show', $category) }}" data-all-cities class="mt-6 flex items-center justify-between rounded-2xl border border-line px-4 py-4 text-sm font-medium md:hidden">
+                <span>Всички градове</span>
+                <span class="text-muted">{{ $category->name }}</span>
+            </a>
+        @endif
+
         <div class="mt-6 hidden md:block">
-            @include('cities.map', ['cityLink' => $cityLink])
+            @include('cities.map', ['cityLink' => $cityLink, 'mapCounts' => $mapCounts])
         </div>
 
         <ul class="mt-6 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card md:hidden">

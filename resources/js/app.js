@@ -633,15 +633,6 @@ document.querySelector('[data-theme-toggle]')?.addEventListener('click', () => {
 
 applyTheme(document.documentElement.classList.contains('dark') ? 'dark' : 'light');
 
-const filterDrawer = document.querySelector('[data-filter-drawer]');
-const desktopFilters = window.matchMedia('(min-width: 1024px)');
-
-desktopFilters.addEventListener('change', () => {
-    if (desktopFilters.matches && filterDrawer) {
-        filterDrawer.open = true;
-    }
-});
-
 const pickerSelection = new WeakMap();
 
 const checkedInputs = (picker) => [...picker.querySelectorAll('[data-picker-options] input:checked')].filter((input) => input.value !== '');
@@ -659,6 +650,15 @@ const renderPickerValue = (picker) => {
     box.replaceChildren();
 
     if (checked.length === 0) {
+        if (picker.dataset.placeholder && window.matchMedia('(max-width: 767px)').matches) {
+            const placeholder = document.createElement('span');
+            placeholder.className = 'truncate text-muted';
+            placeholder.textContent = picker.dataset.placeholder;
+            box.append(placeholder);
+
+            return;
+        }
+
         const empty = [...picker.querySelectorAll('[data-picker-options] input:checked')].find((input) => input.value === '');
         const emptyLabel = empty?.closest('[data-picker-row]')?.dataset.label;
 
@@ -757,6 +757,11 @@ const closePicker = (picker) => {
 
     if (panel) {
         panel.hidden = true;
+        panel.style.position = '';
+        panel.style.top = '';
+        panel.style.width = '';
+        panel.style.left = '';
+        panel.style.right = '';
     }
 
     if (toggle) {
@@ -776,16 +781,34 @@ const openPicker = (picker) => {
     });
 
     const panel = picker.querySelector('[data-picker-panel]');
+    const toggle = picker.querySelector('[data-picker-toggle]');
     picker.dataset.open = 'true';
     panel.hidden = false;
-    panel.style.left = '0px';
-    panel.style.right = 'auto';
 
-    const rect = panel.getBoundingClientRect();
+    if (picker.closest('dialog[open]')) {
+        const anchor = toggle.getBoundingClientRect();
+        panel.style.position = 'fixed';
+        panel.style.left = `${anchor.left}px`;
+        panel.style.width = `${anchor.width}px`;
+        panel.style.right = 'auto';
+        panel.style.top = `${anchor.bottom + 4}px`;
+        const rect = panel.getBoundingClientRect();
 
-    if (rect.right > window.innerWidth - 8) {
-        panel.style.left = 'auto';
-        panel.style.right = '0px';
+        if (rect.bottom > window.innerHeight - 8) {
+            panel.style.top = `${Math.max(8, anchor.top - rect.height - 4)}px`;
+        }
+    } else {
+        panel.style.position = '';
+        panel.style.top = '';
+        panel.style.width = '';
+        panel.style.left = '0px';
+        panel.style.right = 'auto';
+        const rect = panel.getBoundingClientRect();
+
+        if (rect.right > window.innerWidth - 8) {
+            panel.style.left = 'auto';
+            panel.style.right = '0px';
+        }
     }
 
     picker.querySelector('[data-picker-toggle]')?.setAttribute('aria-expanded', 'true');
@@ -873,9 +896,69 @@ const hideMenus = (selector) => {
     });
 };
 
+document.querySelectorAll('[data-filters-root]').forEach((root) => {
+    const button = root.querySelector('[data-filters-open]');
+    const dialog = root.querySelector('[data-filters-modal]');
+    const slot = root.querySelector('[data-filters-slot]');
+
+    if (!button || !dialog) {
+        return;
+    }
+
+    const breakpoint = Number(dialog.dataset.filtersBreak || 1024);
+    const form = () => slot?.querySelector('form') || dialog.querySelector('form');
+
+    const restore = () => {
+        const panel = form();
+
+        if (slot && panel && window.innerWidth >= breakpoint) {
+            slot.append(panel);
+        }
+    };
+
+    button.addEventListener('click', () => {
+        const panel = form();
+
+        if (slot && panel) {
+            dialog.append(panel);
+        }
+
+        dialog.showModal();
+        button.setAttribute('aria-expanded', 'true');
+    });
+
+    dialog.querySelector('[data-filters-close]')?.addEventListener('click', () => dialog.close());
+
+    dialog.addEventListener('cancel', (event) => {
+        const picker = dialog.querySelector('[data-picker][data-open]');
+
+        if (picker) {
+            event.preventDefault();
+            closePicker(picker);
+        }
+    });
+
+    dialog.addEventListener('close', () => {
+        button.setAttribute('aria-expanded', 'false');
+        restore();
+    });
+
+    window.addEventListener('resize', () => {
+        if (window.innerWidth >= breakpoint && dialog.open) {
+            dialog.close();
+        }
+
+        restore();
+    });
+});
+
 document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
-        document.querySelectorAll('[data-picker][data-open]').forEach(closePicker);
+        document.querySelectorAll('[data-picker][data-open]').forEach((picker) => {
+            if (!picker.closest('dialog[open]')) {
+                closePicker(picker);
+            }
+        });
         hideMenus('[data-share-menu], [data-report-menu], [data-account-panel]');
         document.querySelectorAll('[data-account-toggle]').forEach((button) => {
             button.setAttribute('aria-expanded', 'false');
@@ -1191,7 +1274,6 @@ document.querySelectorAll('[data-search-suggest]').forEach((form) => {
         return;
     }
 
-    let timer = 0;
     let request = null;
 
     const close = () => {
@@ -1210,16 +1292,29 @@ document.querySelectorAll('[data-search-suggest]').forEach((form) => {
     const render = (payload) => {
         const rows = [];
 
+        const resultMark = (count) => {
+            const total = Number(count) || 0;
+            const word = total === 1 ? 'резултат' : 'резултата';
+            const text = `${total} ${word}`;
+
+            return `<span data-suggest-meta class="shrink-0 text-xs text-muted">${escapeHtml(text)}</span>`;
+        };
+        const suggestion = (url, name, count, nameClass) => `<a data-suggest-item href="${escapeHtml(url)}" class="flex min-w-0 items-baseline px-4 py-2 text-sm hover:bg-panel"><span data-suggest-title class="truncate ${nameClass}">${escapeHtml(name)}</span>${resultMark(count)}</a>`;
+
         payload.categories.forEach((category) => {
-            rows.push(`<a data-suggest-item href="${escapeHtml(category.url)}" class="block truncate px-4 py-2 text-sm font-medium hover:bg-panel">${escapeHtml(category.name)}</a>`);
+            rows.push(suggestion(category.url, category.name, category.count, 'font-medium'));
         });
+
+        if (payload.search) {
+            rows.push(suggestion(payload.search.url, payload.search.name, payload.search.count, ''));
+        }
 
         payload.ads.forEach((ad) => {
-            rows.push(`<a data-suggest-item href="${escapeHtml(ad.url)}" class="flex min-w-0 items-center justify-between gap-3 px-4 py-2 text-sm hover:bg-panel"><span class="truncate">${escapeHtml(ad.title)}</span><span class="shrink-0 text-muted">${escapeHtml(ad.meta)}</span></a>`);
+            rows.push(`<a data-suggest-item href="${escapeHtml(ad.url)}" class="flex min-w-0 items-center justify-between gap-3 px-4 py-2 text-sm hover:bg-panel"><span data-suggest-title class="truncate">${escapeHtml(ad.title)}</span><span data-suggest-meta class="shrink-0 text-muted">${escapeHtml(ad.meta)}</span></a>`);
         });
 
-        if (payload.more) {
-            rows.push(`<a data-suggest-item href="${escapeHtml(payload.more_url)}" class="block border-t border-line px-4 py-2 text-sm font-medium hover:bg-panel">${escapeHtml(payload.more)}</a>`);
+        if (form.hasAttribute('data-search-open')) {
+            rows.push('<button type="button" data-suggest-item data-suggest-cancel class="block w-full truncate px-4 py-2 text-left text-sm text-muted hover:bg-panel">Откажи търсенето</button>');
         }
 
         if (rows.length === 0) {
@@ -1231,11 +1326,41 @@ document.querySelectorAll('[data-search-suggest]').forEach((form) => {
         panel.hidden = false;
     };
 
+    const mobileSearch = window.matchMedia('(max-width: 767px)');
+
+    const openMobileSearch = () => {
+        if (!mobileSearch.matches) {
+            return;
+        }
+
+        form.setAttribute('data-search-open', '');
+        document.documentElement.setAttribute('data-mobile-search', '');
+    };
+
+    const cancelSearch = () => {
+        input.value = '';
+        close();
+        form.removeAttribute('data-search-open');
+        document.documentElement.removeAttribute('data-mobile-search');
+        input.blur();
+    };
+
+    const showWaiting = () => {
+        if (!form.hasAttribute('data-search-open')) {
+            close();
+            return;
+        }
+
+        panel.innerHTML = '<button type="button" data-suggest-item data-suggest-cancel class="block w-full truncate px-4 py-2 text-left text-sm text-muted hover:bg-panel">Откажи търсенето</button>';
+        panel.hidden = false;
+    };
+
     const refresh = () => {
         const term = input.value.trim();
 
-        if (term.length < 2) {
-            close();
+        if (term.length < 1) {
+            request?.abort();
+            showWaiting();
             return;
         }
 
@@ -1259,14 +1384,41 @@ document.querySelectorAll('[data-search-suggest]').forEach((form) => {
             })
             .catch((error) => {
                 if (error.name !== 'AbortError') {
-                    close();
+                    showWaiting();
                 }
             });
     };
 
-    input.addEventListener('input', () => {
-        window.clearTimeout(timer);
-        timer = window.setTimeout(refresh, 180);
+    const reopen = () => {
+        if (!panel.hidden) {
+            return;
+        }
+
+        refresh();
+    };
+
+    input.addEventListener('input', refresh);
+
+    input.addEventListener('focus', () => {
+        openMobileSearch();
+        reopen();
+    });
+    input.addEventListener('click', () => {
+        openMobileSearch();
+        reopen();
+    });
+
+    mobileSearch.addEventListener('change', () => {
+        if (!mobileSearch.matches) {
+            form.removeAttribute('data-search-open');
+            document.documentElement.removeAttribute('data-mobile-search');
+        }
+
+        const cityPicker = form.querySelector('[data-search-city]');
+
+        if (cityPicker) {
+            applyPickerRows(cityPicker);
+        }
     });
 
     form.addEventListener('change', (event) => {
@@ -1279,6 +1431,11 @@ document.querySelectorAll('[data-search-suggest]').forEach((form) => {
         const items = [...panel.querySelectorAll('[data-suggest-item]')];
 
         if (event.key === 'Escape') {
+            if (form.hasAttribute('data-search-open')) {
+                cancelSearch();
+                return;
+            }
+
             close();
             return;
         }
@@ -1299,12 +1456,24 @@ document.querySelectorAll('[data-search-suggest]').forEach((form) => {
 
         if (event.key === 'Enter' && current >= 0) {
             event.preventDefault();
+
+            if (items[current].hasAttribute('data-suggest-cancel')) {
+                cancelSearch();
+                return;
+            }
+
             window.location.href = items[current].href;
         }
     });
 
     panel.addEventListener('mousedown', (event) => {
         event.preventDefault();
+    });
+
+    panel.addEventListener('click', (event) => {
+        if (event.target.closest('[data-suggest-cancel]')) {
+            cancelSearch();
+        }
     });
 
     document.addEventListener('click', (event) => {

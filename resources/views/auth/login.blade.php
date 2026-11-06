@@ -3,7 +3,7 @@
 @section('title', 'Вход — obyavi')
 
 @section('content')
-    <div class="mx-auto w-full max-w-md px-4 py-16">
+    <div class="mx-auto w-full max-w-md px-4 py-0 md:py-16">
         <h1 class="text-center text-3xl font-medium tracking-tight">Вход</h1>
         <p class="mt-2 text-center text-sm text-muted">С имейл, Google, Facebook или Apple.</p>
 

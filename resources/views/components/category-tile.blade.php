@@ -25,7 +25,12 @@
         <ul class="mt-4 flex flex-wrap gap-x-3 gap-y-1.5">
             @foreach($children as $child)
                 <li class="max-w-full">
-                    <a href="{{ $link($child) }}" data-home-subcategory class="block break-words text-sm text-muted transition hover:text-paper">{{ $child->name }}</a>
+                    <a href="{{ $link($child) }}" data-home-subcategory class="block break-words text-sm text-muted transition hover:text-paper">
+                        {{ $child->name }}
+                        @if($city)
+                            <span data-child-count="{{ $child->ads_count ?? 0 }}">({{ $child->ads_count ?? 0 }})</span>
+                        @endif
+                    </a>
                 </li>
             @endforeach
         </ul>

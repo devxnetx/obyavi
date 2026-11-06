@@ -17,6 +17,7 @@ class BulgarianAlternateTest extends TestCase
         $this->assertTrue(BulgarianAlternate::matches('BMW', 'бмв'));
         $this->assertTrue(BulgarianAlternate::matches('BMW', 'bmw'));
         $this->assertFalse(BulgarianAlternate::matches('BMW', 'audi'));
-        $this->assertFalse(BulgarianAlternate::matches('Автомобили', 'а'));
+        $this->assertTrue(BulgarianAlternate::matches('Автомобили', 'а'));
+        $this->assertFalse(BulgarianAlternate::matches('Автомобили', 'я'));
     }
 }

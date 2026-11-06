@@ -8,13 +8,14 @@ use App\Models\City;
 use App\Models\Conversation;
 use App\Services\AdPublisher;
 use App\Services\Conversations;
+use App\Services\ViewHistory;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class AdController extends Controller
 {
-    public function show(Ad $ad): View
+    public function show(Request $request, Ad $ad, ViewHistory $history): View
     {
         abort_unless($ad->published_at, 404);
 
@@ -37,6 +38,8 @@ class AdController extends Controller
             Ad::query()->whereKey($ad->id)->toBase()->increment('views_count');
             $ad->views_count++;
         }
+
+        $history->record($request, $ad);
 
         $ad->user->loadCount([
             'ads as published_ads_count' => fn ($query) => $query->published(),

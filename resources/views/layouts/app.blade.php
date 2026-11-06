@@ -27,7 +27,7 @@
                 <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
             </svg>
         </button>
-        <nav class="flex min-w-0 flex-wrap items-center justify-center gap-x-5 gap-y-2 text-muted">
+        <nav class="hidden min-w-0 flex-wrap items-center justify-center gap-x-5 gap-y-2 text-muted md:flex">
             <a href="{{ route('home') }}" class="transition hover:text-paper">Начало</a>
             <a href="{{ route('cities.index') }}" class="transition hover:text-paper">Градове</a>
             <a href="{{ route('categories.index') }}" class="transition hover:text-paper">Категории</a>
@@ -88,12 +88,13 @@
         </div>
     </header>
 
-    <main @class(['flex-1', 'flex min-h-0 flex-col' => $__env->hasSection('bare')])>
+    <main @class(['flex-1', 'flex min-h-0 flex-col' => $__env->hasSection('bare'), 'pb-24 md:pb-0' => ! $__env->hasSection('bare')])>
         @yield('content')
     </main>
 
     @unless($__env->hasSection('bare'))
         <x-footer />
+        <x-bottom-nav />
     @endunless
 
     <x-bag-drawer name="compare" title="Сравнение" side="left" />

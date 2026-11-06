@@ -176,6 +176,13 @@
             <path d="M6 4v16" />
             <path d="M6 5h11l-2 3 2 3H6" />
             @break
+        @case('plus')
+            <path d="M12 5v14M5 12h14" />
+            @break
+        @case('search')
+            <circle cx="11" cy="11" r="6" />
+            <path d="m20 20-3.5-3.5" />
+            @break
         @case('droplet')
             <path d="M12 3s6 6.2 6 10a6 6 0 0 1-12 0c0-3.8 6-10 6-10Z" />
             @break

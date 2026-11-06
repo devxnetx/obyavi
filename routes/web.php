@@ -16,11 +16,13 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SavedAdsController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SearchHistoryController;
+use App\Http\Controllers\ViewHistoryController;
 use App\Http\Controllers\SellerController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', HomeController::class)->name('home');
 Route::get('/novi-obiavi', LatestAdsController::class)->name('ads.latest');
+Route::get('/poseshteniya', ViewHistoryController::class)->name('visits.index');
 Route::get('/tarsene', SearchController::class)->name('search');
 Route::get('/tarsene/predlozheniya', [SearchController::class, 'suggest'])->name('search.suggest');
 Route::get('/gradove', [CityController::class, 'index'])->name('cities.index');

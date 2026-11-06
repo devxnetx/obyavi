@@ -139,14 +139,6 @@ html.dark {
         font-weight: 500;
     }
 
-    [data-filter-drawer] > summary {
-        list-style: none;
-    }
-
-    [data-filter-drawer] > summary::-webkit-details-marker {
-        display: none;
-    }
-
     .bulgaria-map a path {
         fill: var(--color-card);
         stroke: var(--color-muted);
@@ -172,6 +164,11 @@ html.dark {
         text-anchor: middle;
         dominant-baseline: middle;
         pointer-events: none;
+    }
+
+    .bulgaria-map text.map-count {
+        fill: var(--color-muted);
+        font-size: 9px;
     }
 
     .bulgaria-map a.is-selected text {
@@ -211,6 +208,138 @@ html.dark {
 
     [data-chat-back] {
         display: none;
+    }
+}
+
+[data-filters-modal] {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: var(--color-page);
+    color: var(--color-paper);
+}
+
+[data-filters-modal][open] {
+    display: flex;
+    flex-direction: column;
+}
+
+[data-filters-modal]::backdrop {
+    background: var(--color-page);
+}
+
+[data-suggest-panel] {
+    max-height: none;
+    overflow: visible;
+    padding-top: 0.35rem;
+    padding-bottom: 0.35rem;
+}
+
+@media (min-width: 768px) {
+    [data-suggest-panel] {
+        right: 1px;
+        left: calc(13rem + 1px);
+    }
+}
+
+[data-suggest-panel] [data-suggest-item] {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.15rem;
+    width: 100%;
+    margin: 0;
+    padding: 0.85rem 1rem;
+    border: 0;
+    border-bottom: 1px solid var(--color-line);
+    border-radius: 0;
+    background: transparent;
+    text-align: left;
+    font-size: 1rem;
+    line-height: 1.35;
+}
+
+[data-suggest-panel] [data-suggest-item]:last-child {
+    border-bottom: 0;
+}
+
+[data-suggest-panel] [data-suggest-item]:hover,
+[data-suggest-panel] [data-suggest-item][data-active="true"] {
+    background: var(--color-panel);
+}
+
+[data-suggest-panel] [data-suggest-title] {
+    overflow: visible;
+    color: var(--color-paper);
+    font-size: 1rem;
+    font-weight: 400;
+    white-space: normal;
+    text-overflow: unset;
+}
+
+[data-suggest-panel] [data-suggest-meta] {
+    color: var(--color-muted);
+    font-size: 0.8125rem;
+}
+
+@media (max-width: 767px) {
+    html[data-mobile-search],
+    html[data-mobile-search] body {
+        overflow: visible;
+    }
+
+    [data-search-suggest][data-search-open] {
+        position: fixed;
+        top: 0;
+        right: 0;
+        left: 0;
+        z-index: 60;
+        display: flex;
+        flex-direction: column;
+        height: auto;
+        min-height: 100%;
+        margin: 0;
+        overflow: visible;
+        background: var(--color-page);
+        padding: max(0.75rem, env(safe-area-inset-top)) 1rem 0;
+    }
+
+    [data-search-city] {
+        width: 5rem;
+    }
+
+    [data-search-suggest][data-search-open] > :first-child {
+        flex-shrink: 0;
+        height: 3rem;
+        border-radius: 1.75rem;
+    }
+
+    [data-search-suggest][data-search-open] [data-suggest-panel] {
+        position: static;
+        flex: none;
+        max-height: none;
+        margin-top: 0.35rem;
+        overflow: visible;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        box-shadow: none;
+    }
+
+    [data-search-suggest][data-search-open] [data-suggest-item] {
+        padding-right: 0.2rem;
+        padding-left: 0.2rem;
+    }
+
+    [data-search-suggest][data-search-open] [data-suggest-cancel] {
+        border-bottom: 0;
+        padding-top: 1.15rem;
+        color: var(--color-muted);
+        font-size: 0.95rem;
     }
 }
 

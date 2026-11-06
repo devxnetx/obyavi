@@ -47,6 +47,9 @@ class ClassifiedsTest extends TestCase
             ->assertSee('hidden w-full max-w-6xl px-4 pb-16 md:block', false)
             ->assertDontSee('aspect-square', false)
             ->assertDontSee('Парцели')
+            ->assertSee('data-bottom-nav', false)
+            ->assertSee('data-mobile-home', false)
+            ->assertSee('Търсене')
             ->assertSee('data-theme-toggle', false)
             ->assertSee('role="switch"', false)
             ->assertSee('class="dark"', false)
@@ -55,7 +58,13 @@ class ClassifiedsTest extends TestCase
             ->assertSee('Вход')
             ->assertDontSee('Регистрация')
             ->assertDontSee('data-account-menu', false)
-            ->assertDontSee('iPhone 13, 128 GB')
+            ->assertSee('data-mobile-latest', false)
+            ->assertSeeInOrder([
+                'iPhone 13, 128 GB',
+                'Двустаен апартамент под наем в центъра',
+                'BMW 320d, 2016, автоматик',
+                'Планински велосипед 29 цола',
+            ])
             ->assertDontSee('Opel Corsa, дълго карана');
 
         $this->assertSame(5, substr_count($this->get('/')->getContent(), 'data-home-category'));
@@ -133,6 +142,51 @@ class ClassifiedsTest extends TestCase
             ->assertOk()
             ->assertSee('BMW 320d, 2016, автоматик')
             ->assertDontSee('Audi A4 2.0 TFSI');
+    }
+
+    public function test_search_listing_filters_sorts_and_keeps_one_card_per_row_on_phones(): void
+    {
+        $sofia = City::query()->where('slug', 'sofia')->firstOrFail();
+        $page = $this->get('/tarsene?city='.$sofia->id.'&q=BMW');
+
+        $page->assertOk()
+            ->assertSee('name="price_min"', false)
+            ->assertSee('name="price_max"', false)
+            ->assertSee('name="cities[]"', false)
+            ->assertSee('data-sort', false)
+            ->assertSee('data-filter-pill', false)
+            ->assertSee('grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4', false)
+            ->assertSee('hidden max-w-3xl md:block', false);
+
+        $pill = collect($page->viewData('pills'))->firstWhere('label', 'София');
+        $this->assertNotNull($pill);
+        $this->assertStringNotContainsString('city=', $pill['url']);
+        $this->assertStringContainsString('q=BMW', $pill['url']);
+
+        $this->get('/tarsene?q=BMW&price_max=10000')
+            ->assertOk()
+            ->assertSee('Цена до 10 000 €', false)
+            ->assertDontSee('BMW 320d, 2016, автоматик');
+
+        $expected = Ad::query()
+            ->published()
+            ->orderByRaw('CASE WHEN price IS NULL THEN 1 ELSE 0 END')
+            ->orderBy('price')
+            ->oldest('id')
+            ->limit(12)
+            ->pluck('id')
+            ->all();
+
+        $this->assertSame($expected, $this->get('/tarsene?sort=price_asc')->viewData('ads')->pluck('id')->all());
+
+        $this->get('/kategoriya/avtomobili')
+            ->assertOk()
+            ->assertSee('grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3', false)
+            ->assertSee('pt-3 pb-8 md:py-8', false)
+            ->assertSee('data-sort', false)
+            ->assertSee('data-filters-open', false)
+            ->assertSee('data-filters-modal', false)
+            ->assertSee('Филтри');
     }
 
     public function test_parent_category_lists_ads_from_its_children(): void

@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\User;
 use App\Services\Conversations;
 use App\Services\SavedAds;
+use App\Services\ViewHistory;
 use Carbon\Carbon;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Pagination\Paginator;
@@ -53,6 +54,7 @@ class AppServiceProvider extends ServiceProvider
 
         Event::listen(Login::class, function (Login $event): void {
             app(SavedAds::class)->claim(request(), $event->user);
+            app(ViewHistory::class)->claim(request(), $event->user);
         });
 
         if (class_exists(Provider::class)) {
