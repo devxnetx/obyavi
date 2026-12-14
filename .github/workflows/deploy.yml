@@ -1,0 +1,49 @@
+name: Deploy
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy to the VPS
+        uses: appleboy/ssh-action@v1.2.5
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          fingerprint: ${{ secrets.SSH_FINGERPRINT }}
+          port: 22
+          command_timeout: 20m
+          script: |
+            set -eu
+            cd /var/www/obyavi
+            php8.4 artisan down --refresh=15 || true
+            db_backup=$(mktemp)
+            cp -a database/database.sqlite "$db_backup"
+            git fetch origin main
+            git reset --hard origin/main
+            cp -a "$db_backup" database/database.sqlite
+            rm -f "$db_backup"
+            export COMPOSER_ALLOW_SUPERUSER=1
+            php8.4 /usr/local/bin/composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+            npm ci
+            npm run build
+            php8.4 artisan migrate --force
+            php8.4 artisan storage:link || true
+            php8.4 artisan config:clear
+            php8.4 artisan view:clear
+            php8.4 artisan up || true
+            chgrp www-data database
+            chmod 775 database
+            chown -R www-data:www-data storage bootstrap/cache database/database.sqlite
+            chmod 664 database/database.sqlite
+            systemctl reload apache2
